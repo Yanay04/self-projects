@@ -1,26 +1,26 @@
-"use strict";
+// With a made-up Gmail connector.
 
-// Tests for src/mail.js with a made-up Gmail connector.
+import test from "node:test";
+import assert from "node:assert/strict";
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
+import type { Connectors } from "../include/platform.ts";
+import { Gmail } from "../src/gmail.ts";
 
-const Mail = require("../src/mail.js");
-
-function Message(id, overrides = {})
+function Message(id: string, overrides: object = {})
 {
     return { id, subject: "[EXP] sms", date: "2030-03-19T10:00:00Z",
         labelIds: ["SENT", "INBOX"], plaintextBody: `body ${id}`,
         ...overrides };
 }
 
-function FakeGmail(pages, threads)
+function FakeGmail(pages: object[],
+    threads: Record<string, object[]>)
 {
-    const calls = [];
+    const calls: { server: string; tool: string; input: any }[] = [];
 
     return {
         calls,
-        async callTool(server, tool, input)
+        async callTool(server: string, tool: string, input: any)
         {
             calls.push({ server, tool, input });
 
@@ -31,7 +31,7 @@ function FakeGmail(pages, threads)
     };
 }
 
-function Thread(id, messages, messageCount = messages.length)
+function Thread(id: string, messages: object[], messageCount = messages.length)
 {
     return { id, messages, messageCount };
 }
@@ -40,9 +40,9 @@ test("an empty search gives no mails", async () =>
 {
     const gmail = FakeGmail([{}], {});
 
-    assert.deepEqual(await Mail.LoadMails(gmail, new Set(), "2030-03-01"),
+    assert.deepEqual(await new Gmail(gmail).Load(new Set(), "2030-03-01"),
         []);
-    assert.match(gmail.calls[0].input.query, /after:2030\/03\/01/);
+    assert.match(gmail.calls[0]!.input.query, /after:2030\/03\/01/);
 });
 
 test("all pages are read and mails come oldest first", async () =>
@@ -53,7 +53,7 @@ test("all pages are read and mails come oldest first", async () =>
         { threads: [Thread("t1", [late])], nextPageToken: "1" },
         { threads: [Thread("t2", [early])] }
     ], { t1: [late], t2: [early] });
-    const mails = await Mail.LoadMails(gmail, new Set(), "2030-03-01");
+    const mails = await new Gmail(gmail).Load(new Set(), "2030-03-01");
 
     assert.deepEqual(mails.map((mail) => mail.id), ["b", "a"]);
     assert.deepEqual(mails[0], { id: "b", subject: "[EXP] sms",
@@ -65,7 +65,7 @@ test("known threads are not read again", async () =>
     const gmail = FakeGmail([{ threads: [Thread("t", [Message("a")])] }], {});
 
     assert.deepEqual(
-        await Mail.LoadMails(gmail, new Set(["a"]), "2030-03-01"), []);
+        await new Gmail(gmail).Load(new Set(["a"]), "2030-03-01"), []);
     assert.equal(gmail.calls.length, 1);
 });
 
@@ -74,7 +74,7 @@ test("a thread longer than its listing is read in full", async () =>
     const gmail = FakeGmail(
         [{ threads: [Thread("t", [Message("a")], 2)] }],
         { t: [Message("a"), Message("b")] });
-    const mails = await Mail.LoadMails(gmail, new Set(["a"]), "2030-03-01");
+    const mails = await new Gmail(gmail).Load(new Set(["a"]), "2030-03-01");
 
     assert.deepEqual(mails.map((mail) => mail.id), ["b"]);
 });
@@ -86,17 +86,17 @@ test("mail that was not sent by this account is ignored", async () =>
     const gmail = FakeGmail([{ threads: [Thread("t", [foreign, other])] }],
         { t: [foreign, other] });
 
-    assert.deepEqual(await Mail.LoadMails(gmail, new Set(), "2030-03-01"),
+    assert.deepEqual(await new Gmail(gmail).Load(new Set(), "2030-03-01"),
         []);
 });
 
 test("connector errors reach the caller", async () =>
 {
-    const gmail = { callTool: async () =>
+    const gmail: Connectors = { callTool: async () =>
     {
         throw { code: "needs_reauth" };
     } };
 
-    await assert.rejects(Mail.LoadMails(gmail, new Set(), "2030-03-01"),
+    await assert.rejects(new Gmail(gmail).Load(new Set(), "2030-03-01"),
         { code: "needs_reauth" });
 });

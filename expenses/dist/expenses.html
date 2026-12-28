@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ההוצאות שלי</title>
+<meta name="claude:search" content="מעקב אישי אחר הוצאות והכנסות בשקלים. מוסיפים תנועות, עורכים, ורואים יתרה חודשית, גרף לפי קטגוריה ומגמה של שישה חודשים.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+/* Phone first: a blue field with the balance, then the list or charts. */
+:root {
+    --bg: #ffffff; --soft: #f1f4fa; --ink: #131a2a; --muted: #56607a;
+    --line: #dfe4ef; --hero: #17408b; --accent: #17408b; --on-accent: #ffffff;
+    --in: #2a78d6; --out: #eb6834; --in-soft: #dfeafa; --out-soft: #fde6db;
+    --on-hero: #ffffff; --hero-muted: #c9d6f0; --hero-out: #ff9f6b;
+    --font: "Rubik", "Assistant", system-ui, sans-serif;
+    color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #0f1420; --soft: #1a2233; --ink: #edf1fa; --muted: #a3aec6;
+        --line: #2a3449; --hero: #16305f; --accent: #8db4f5;
+        --on-accent: #0f1420; --in: #3987e5; --out: #d95926;
+        --in-soft: #1c3354; --out-soft: #45291d;
+        color-scheme: dark;
+    }
+}
+:root[data-theme="dark"] {
+    --bg: #0f1420; --soft: #1a2233; --ink: #edf1fa; --muted: #a3aec6;
+    --line: #2a3449; --hero: #16305f; --accent: #8db4f5;
+    --on-accent: #0f1420; --in: #3987e5; --out: #d95926;
+    --in-soft: #1c3354; --out-soft: #45291d;
+    color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+    font: 16px/1.45 var(--font); font-variant-numeric: tabular-nums;
+}
+.hero, main { padding-inline: max(18px, 50vw - 260px); }
+main { display: grid; gap: 22px; padding-top: 18px; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+    border: 0; background: var(--soft); border-radius: 12px;
+    padding: 10px 16px; min-height: 46px; cursor: pointer;
+}
+button:disabled { opacity: .5; cursor: default; }
+button.primary {
+    background: var(--accent); color: var(--on-accent); font-weight: 700;
+}
+:focus-visible { outline: 3px solid var(--in); outline-offset: 2px; }
+h1, h2, p { margin: 0; }
+h2 { font-size: 1.15rem; font-weight: 700; }
+.muted { color: var(--muted); font-size: .9rem; }
+
+.hero {
+    background: var(--hero); color: var(--on-hero);
+    padding-block: calc(12px + env(safe-area-inset-top, 0px)) 24px;
+    border-radius: 0 0 28px 28px;
+}
+.hero :focus-visible { outline-color: var(--on-hero); }
+.hero button {
+    background: none; padding: 0; width: 46px; display: grid;
+    place-items: center; flex: none;
+}
+.hero svg {
+    width: 24px; height: 24px; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.month { display: flex; align-items: center; margin-inline: -10px; }
+.month h1 {
+    flex: 1; text-align: center; font-size: 1.05rem; font-weight: 500;
+}
+.caption { margin-top: 14px; color: var(--hero-muted); }
+.balance {
+    font-size: clamp(2.5rem, 13vw, 3.4rem); font-weight: 700;
+    line-height: 1.1;
+}
+.meter {
+    height: 10px; border-radius: 5px; margin-top: 14px; overflow: hidden;
+    background: rgb(255 255 255 / .22);
+}
+.meter i {
+    display: block; height: 100%; border-radius: 5px;
+    background: var(--hero-out);
+}
+.verdict { margin-top: 8px; color: var(--hero-muted); }
+.totals { display: flex; gap: 32px; margin-top: 18px; }
+.totals b { display: block; font-size: 1.3rem; font-weight: 700; }
+.key::before {
+    content: ""; display: inline-block; width: 10px; height: 10px;
+    border-radius: 3px; margin-inline-end: 6px; background: var(--in);
+}
+.key.out::before { background: var(--out); }
+.hero .key { color: var(--hero-muted); }
+.hero .key::before { background: var(--on-hero); }
+.hero .key.out::before { background: var(--hero-out); }
+
+nav {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    background: var(--soft); border-radius: 14px; padding: 4px;
+}
+nav button { background: none; color: var(--muted); padding-inline: 4px; }
+nav button[aria-pressed="true"] {
+    background: var(--accent); color: var(--on-accent); font-weight: 700;
+}
+#view-summary { display: grid; gap: 14px; }
+#view-summary h2:not(:first-child) { margin-top: 14px; }
+ul { list-style: none; margin: 0; padding: 0; }
+.day {
+    padding: 18px 0 4px; color: var(--muted); font-size: .9rem;
+    font-weight: 500;
+}
+.day:first-child { padding-top: 0; }
+.empty {
+    background: var(--soft); border-radius: 14px; padding: 24px 16px;
+    text-align: center; color: var(--muted);
+}
+.row {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    text-align: start; background: none; padding: 9px 0; border-radius: 8px;
+}
+.row > span { flex: 1; overflow-wrap: anywhere; font-weight: 500; }
+.row small {
+    display: block; color: var(--muted); font-size: .85rem; font-weight: 400;
+}
+.row bdi { white-space: nowrap; font-weight: 700; flex: none; }
+.badge {
+    flex: none; width: 42px; height: 42px; border-radius: 13px;
+    display: grid; place-items: center; font-style: normal; font-weight: 700;
+    background: var(--out-soft); color: var(--ink);
+}
+.income .badge { background: var(--in-soft); }
+#review {
+    background: var(--soft); border-radius: 18px; padding: 16px;
+    display: grid; gap: 8px;
+}
+.bar { margin-bottom: 14px; }
+.bar div { display: flex; align-items: baseline; gap: 8px; }
+.bar small { color: var(--muted); flex: 1; }
+.bar bdi { font-weight: 700; }
+.bar i {
+    display: block; height: 12px; border-radius: 4px; margin-top: 4px;
+    background: var(--out);
+}
+.trend {
+    display: flex; gap: 6px; height: 150px; align-items: stretch;
+    border-bottom: 1px solid var(--line);
+}
+.trend button {
+    flex: 1; background: none; padding: 0; display: flex; gap: 2px;
+    align-items: flex-end; justify-content: center;
+    border-radius: 8px 8px 0 0;
+}
+.trend i {
+    width: 36%; max-width: 20px; border-radius: 4px 4px 0 0;
+    background: var(--in);
+}
+.trend i.out { background: var(--out); }
+.trend button[aria-pressed="true"] { background: var(--soft); }
+.axis { display: flex; gap: 6px; margin-top: -8px; }
+.axis span {
+    flex: 1; text-align: center; font-size: .82rem; color: var(--muted);
+}
+.dock {
+    position: fixed; inset-inline: 0; bottom: 0; background: var(--bg);
+    border-top: 1px solid var(--line);
+    padding: 12px max(18px, 50vw - 260px)
+        calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.dock button { width: 100%; min-height: 52px; font-size: 1.05rem; }
+
+dialog {
+    width: min(100%, 520px); max-width: none; max-height: 92dvh;
+    margin: auto auto 0; border: 0; border-radius: 24px 24px 0 0;
+    background: var(--bg); color: var(--ink);
+    padding: 22px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 600px) {
+    dialog { margin: auto; border-radius: 24px; }
+}
+dialog::backdrop { background: rgb(8 14 28 / .55); }
+form { display: grid; gap: 14px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+label {
+    display: grid; gap: 5px; font-size: .9rem; color: var(--muted);
+    align-content: start;
+}
+input, select, textarea {
+    width: 100%; min-height: 48px; padding: 9px 12px; font-size: 16px;
+    background: var(--soft); border: 1px solid var(--line);
+    border-radius: 12px; color: var(--ink);
+}
+#amount { font-size: 1.7rem; font-weight: 700; min-height: 60px; }
+.actions { display: flex; gap: 8px; }
+.actions .primary { flex: 1; }
+#original {
+    background: var(--soft); border-radius: 12px; padding: 10px 12px;
+    white-space: pre-line;
+}
+#form-error:empty, #settings-error:empty { display: none; }
+</style>
+</head>
+<body>
+<header class="hero">
+    <div class="month">
+        <button id="open-settings" type="button" aria-label="הגדרות" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>
+        </button>
+        <button id="prev" type="button" aria-label="החודש הקודם">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <h1 id="month-title"></h1>
+        <button id="next" type="button" aria-label="החודש הבא">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <button id="sync" type="button" aria-label="רענן מהמייל" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M19.5 10A8 8 0 1 0 20 14"/></svg>
+        </button>
+    </div>
+    <p class="caption">יתרה</p>
+    <p class="balance"><bdi id="balance"></bdi></p>
+    <div id="meter" class="meter" hidden><i id="meter-fill"></i></div>
+    <p id="verdict" class="verdict"></p>
+    <div class="totals">
+        <div><span class="key">הכנסות</span><b><bdi id="income"></bdi></b></div>
+        <div><span class="key out">הוצאות</span><b><bdi id="expense"></bdi></b></div>
+    </div>
+</header>
+<main>
+    <p id="status" class="muted" role="status">טוען נתונים…</p>
+    <p id="sync-status" class="muted" role="status"></p>
+    <nav aria-label="תצוגה">
+        <button type="button" data-view="summary">סיכום</button>
+        <button type="button" data-view="expense">הוצאות</button>
+        <button type="button" data-view="income">הכנסות</button>
+    </nav>
+
+    <section id="view-summary">
+        <h2>הוצאות לפי קטגוריה</h2>
+        <div id="categories"></div>
+        <h2>שישה חודשים</h2>
+        <p class="muted"><span class="key">הכנסות</span>
+            <span class="key out">הוצאות</span></p>
+        <div id="trend" class="trend"></div>
+        <div id="trend-axis" class="axis"></div>
+        <p id="trend-detail" class="muted" role="status"></p>
+    </section>
+
+    <section id="view-list" hidden>
+        <ul id="list"></ul>
+    </section>
+
+    <section id="review" hidden>
+        <h2>הודעות לבדיקה</h2>
+        <p class="muted">ההודעות האלה לא נכללות בסכומים עד שתשלים אותן. לחץ על הודעה
+            כדי להשלים.</p>
+        <ul id="review-list"></ul>
+    </section>
+</main>
+<div class="dock">
+    <button id="add" type="button" class="primary" disabled>הוסף תנועה</button>
+</div>
+
+<dialog id="editor" aria-labelledby="editor-title">
+    <form id="form">
+        <h2 id="editor-title"></h2>
+        <p id="original" class="muted" hidden></p>
+        <label>סכום בשקלים
+            <input id="amount" inputmode="decimal" required autocomplete="off">
+        </label>
+        <label>עסק או תיאור
+            <input id="merchant" required autocomplete="off">
+        </label>
+        <div class="pair">
+            <label>סוג
+                <select id="type">
+                    <option value="expense">הוצאה</option>
+                    <option value="income">הכנסה</option>
+                </select>
+            </label>
+            <label>קטגוריה <select id="category"></select></label>
+        </div>
+        <label>תאריך <input id="date" type="date" required></label>
+        <div id="expense-fields" class="pair">
+            <label>אמצעי תשלום
+                <select id="method">
+                    <option value="cash">מזומן</option>
+                    <option value="bit">ביט</option>
+                    <option value="credit">אשראי</option>
+                </select>
+            </label>
+            <label>מספר תשלומים
+                <input id="installments" type="number" min="1" max="60"
+                    value="1">
+            </label>
+        </div>
+        <p id="form-error" class="muted" role="alert"></p>
+        <div class="actions">
+            <button id="save" type="submit" class="primary">שמור</button>
+            <button type="button" id="cancel">ביטול</button>
+            <button type="button" id="delete">מחק</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form">
+        <h2 id="settings-title">הגדרות</h2>
+        <label>באיזה יום מתחיל החודש שלך (1 עד 28)
+            <input id="start-day" type="number" inputmode="numeric" min="1"
+                max="28" required>
+        </label>
+        <p class="muted">קטגוריות: אחת בכל שורה. "אחר" תמיד נשארת, ותנועות
+            קיימות לא משתנות.</p>
+        <label>הוצאות
+            <textarea id="expense-categories" rows="9"></textarea>
+        </label>
+        <label>הכנסות
+            <textarea id="income-categories" rows="4"></textarea>
+        </label>
+        <p id="settings-error" class="muted" role="alert"></p>
+        <div class="actions">
+            <button type="submit" class="primary">שמור</button>
+            <button type="button" id="settings-cancel">ביטול</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+"use strict";
+(() => {
+  // src/dom.ts
+  function Find(id, type) {
+    const element = document.getElementById(id);
+    if (!(element instanceof type)) {
+      throw new Error(`#${id} is missing or has another type`);
+    }
+    return element;
+  }
+  function SetText(id, text) {
+    Find(id, HTMLElement).textContent = text;
+  }
+  function SetHidden(id, isHidden) {
+    Find(id, HTMLElement).hidden = isHidden;
+  }
+  function OnClick(id, action) {
+    Find(id, HTMLButtonElement).addEventListener("click", action);
+  }
+  function Create(tag, text = "", className = "") {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    element.className = className;
+    return element;
+  }
+  function SaveError(error) {
+    const { code } = error;
+    return `השמירה נכשלה (${code ?? "שגיאה"}). נסה שוב.`;
+  }
+
+  // src/categories.ts
+  var DEFAULT = "אחר";
+  var EXPENSE = [
+    "מזון",
+    "מסעדות",
+    "תחבורה",
+    "קניות",
+    "חשבונות",
+    "בריאות",
+    "פנאי",
+    DEFAULT
+  ];
+  var INCOME = ["משכורת", "ביט", DEFAULT];
+  function Listed(settings2, type) {
+    return "income" === type ? settings2.income ?? INCOME : settings2.expense ?? EXPENSE;
+  }
+  function Clean(names) {
+    const clean = names.map((name) => name.trim()).filter((name) => "" !== name && DEFAULT !== name);
+    return [...new Set(clean), DEFAULT];
+  }
+  var Categories = { DEFAULT, Listed, Clean };
+
+  // src/dates.ts
+  var MS_PER_DAY = 24 * 60 * 60 * 1e3;
+  function Pad(value) {
+    return String(value).padStart(2, "0");
+  }
+  function ToText(utc) {
+    return new Date(utc).toISOString().slice(0, 10);
+  }
+  function ToUtc(date) {
+    const [year = NaN, month = NaN, day = NaN] = date.split("-").map(Number);
+    return Date.UTC(year, month - 1, day);
+  }
+  function Local(timestamp) {
+    const date = new Date(timestamp);
+    return `${date.getFullYear()}-${Pad(date.getMonth() + 1)}-` + Pad(date.getDate());
+  }
+  function DaysBetween(from, to) {
+    return (ToUtc(to) - ToUtc(from)) / MS_PER_DAY;
+  }
+  function IsReal(date) {
+    return date === ToText(ToUtc(date));
+  }
+  function AddMonths(month, count) {
+    const [year = NaN, number = NaN] = month.split("-").map(Number);
+    return ToText(Date.UTC(year, number - 1 + count, 1)).slice(0, 7);
+  }
+  function PeriodOf(date, startDay = 1) {
+    const month = date.slice(0, 7);
+    return startDay > Number(date.slice(8)) ? AddMonths(month, -1) : month;
+  }
+  function PeriodRange(month, startDay = 1) {
+    const day = Pad(startDay);
+    const next = ToUtc(`${AddMonths(month, 1)}-${day}`);
+    return { from: `${month}-${day}`, to: ToText(next - MS_PER_DAY) };
+  }
+  var Dates = {
+    Local,
+    DaysBetween,
+    IsReal,
+    AddMonths,
+    PeriodOf,
+    PeriodRange
+  };
+
+  // src/money.ts
+  var DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+  var AMOUNT = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/;
+  var SHEKEL_WORD = `(?:ש(?:["״”]|['’׳]{1,2})?ח|שקלים|שקל)(?![א-ת])`;
+  var SHEKEL = `(?:₪|ILS|NIS|${SHEKEL_WORD})`;
+  function CleanText(text) {
+    return text.replace(DIRECTION_MARKS, "").replace(/\u00a0/g, " ").replace(/\r/g, "");
+  }
+  function Parse(text) {
+    const bare = CleanText(text).trim().replace(new RegExp(`^${SHEKEL}|${SHEKEL}$`, "g"), "").trim();
+    const match = AMOUNT.exec(bare);
+    let agorot = null;
+    if (null !== match) {
+      const whole = Number(match[1].replace(/,/g, ""));
+      const part = Number((match[2] ?? "").padEnd(2, "0"));
+      const total = whole * 100 + part;
+      agorot = 0 < total && Number.isSafeInteger(total) ? total : null;
+    }
+    return agorot;
+  }
+  var Money = { Parse };
+
+  // src/messages.ts
+  var MAX_DAYS_AFTER_MAIL = 2;
+  var MAX_DAYS_BEFORE_MAIL = 7;
+  var SUBJECT = /^\s*\[exp\]\s*(sms|applepay)\s*$/i;
+  var ISRACARD = new RegExp(
+    "אושרה עסקה ב-?\\s*(\\d{1,2})/(\\d{1,2})\\s+בסך\\s+([\\d.,]+)\\s*" + SHEKEL + "\\s+ב-?([^\\n]+?)[ \\t]*(?=\\n|(?<=\\.)[ \\t]*למידע|$)"
+  );
+  var NOT_A_PURCHASE = new RegExp("זיכוי|זוכה|זיכינו|החזר|(?<!ל)ביטול|בוטל|נדח|סורב|סירוב|לא אושר|[$€£]|USD|EUR|GBP|דולר|אירו|יורו", "i");
+  var BALANCE = /יתר[הת]|מסגרת|נותר/;
+  var NUMBER = "(?<![\\d.,:/])\\d+(?:,\\d{3})*(?:\\.\\d+)?(?![\\d:/]|[.,]\\d)";
+  var DATE = new RegExp("(?<![\\d./])(\\d{1,2})(?:\\/(\\d{1,2})(?:\\/(\\d{4}|\\d{2}))?|\\.(\\d{1,2})\\.(\\d{4}|\\d{2}))(?![\\d/])", "g");
+  function ResolveDate(day, month, mailDate) {
+    const mailYear = Number(mailDate.slice(0, 4));
+    const tail = `${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+    return [mailYear + 1, mailYear, mailYear - 1].map((year) => `${year}-${tail}`).find((date) => Dates.IsReal(date) && MAX_DAYS_AFTER_MAIL >= Dates.DaysBetween(mailDate, date)) ?? null;
+  }
+  function ParseIsracardSms(body, mailDate) {
+    const match = ISRACARD.exec(CleanText(body));
+    let parsed = null;
+    if (null !== match) {
+      const amount = Money.Parse(match[3]);
+      const merchant = match[4].replace(/\.$/, "").trim();
+      const date = ResolveDate(match[1], match[2], mailDate);
+      if (null !== amount && null !== date && "" !== merchant) {
+        parsed = { amount, merchant, date };
+      }
+    }
+    return parsed;
+  }
+  function ParseApplePay(body, mailDate) {
+    const text = CleanText(body);
+    const merchant = /^[ \t]*merchant[ \t]*:?(.*)$/im.exec(text)?.[1]?.trim() ?? "";
+    const amount = Money.Parse(
+      /^[ \t]*amount[ \t]*:?(.*)$/im.exec(text)?.[1] ?? ""
+    );
+    return "" !== merchant && null !== amount ? { amount, merchant, date: mailDate } : null;
+  }
+  function GuessDate(text, mailDate) {
+    const dates = [...text.matchAll(DATE)].map((match) => {
+      const date = ResolveDate(
+        match[1],
+        match[2] ?? match[4],
+        mailDate
+      );
+      const year = match[3] ?? match[5] ?? "";
+      return null !== date && date.slice(0, 4).endsWith(year) && MAX_DAYS_BEFORE_MAIL >= Dates.DaysBetween(date, mailDate) ? date : null;
+    });
+    return dates.find((date) => null !== date) ?? mailDate;
+  }
+  function NumberBeside(before, sign, after) {
+    const left = new RegExp(`(${NUMBER})([ \\t]*)$`).exec(before);
+    const right = new RegExp(`^([ \\t]*)(${NUMBER})`).exec(after);
+    const isWord = new RegExp(SHEKEL_WORD).test(sign);
+    let chosen = null;
+    if (null === left || null === right) {
+      chosen = left?.[1] ?? right?.[2] ?? null;
+    } else if (isWord || "" === left[2] && "" !== right[1]) {
+      chosen = left[1];
+    } else if ("" === right[1] && "" !== left[2]) {
+      chosen = right[2];
+    }
+    return chosen;
+  }
+  function IsBalance(before) {
+    return BALANCE.test(before.split(/[.;\n]|,\s/).at(-1));
+  }
+  function GuessAmount(text) {
+    const amounts = /* @__PURE__ */ new Set();
+    for (const match of text.matchAll(new RegExp(SHEKEL, "g"))) {
+      const before = text.slice(0, match.index);
+      const number = NumberBeside(
+        before,
+        match[0],
+        text.slice(match.index + match[0].length)
+      );
+      if (!IsBalance(before)) {
+        amounts.add(null === number ? null : Money.Parse(number));
+      }
+    }
+    const [only = null] = amounts;
+    return 1 === amounts.size && !NOT_A_PURCHASE.test(text) ? only : null;
+  }
+  function GuessDetails(body, mailDate) {
+    const text = CleanText(body);
+    return { amount: GuessAmount(text), date: GuessDate(text, mailDate) };
+  }
+  function ParseMail({ id, subject, body, date }) {
+    const kind = SUBJECT.exec(CleanText(subject))?.[1]?.toLowerCase();
+    let entry = null;
+    if (void 0 !== kind) {
+      const purchase = "sms" === kind ? ParseIsracardSms(body, date) : ParseApplePay(body, date);
+      const base = {
+        id: `mail-${id}`,
+        category: Categories.DEFAULT,
+        sources: [{ kind, mailId: id }],
+        deleted: false,
+        edited: false
+      };
+      if (null !== purchase) {
+        entry = {
+          ...base,
+          type: "expense",
+          ...purchase,
+          method: "credit",
+          installments: 1
+        };
+      } else {
+        const guess = GuessDetails(body, date);
+        entry = {
+          ...base,
+          type: "review",
+          merchant: "",
+          text: body,
+          date: guess.date,
+          ...null === guess.amount ? {} : { amount: guess.amount }
+        };
+      }
+    }
+    return entry;
+  }
+  var Messages = {
+    ParseIsracardSms,
+    ParseApplePay,
+    GuessDetails,
+    ParseMail
+  };
+
+  // src/importer.ts
+  var MAX_DAYS_BETWEEN_REPORTS = 1;
+  function MerchantKey(merchant) {
+    return merchant.trim().toLowerCase().replace(/\s+/g, " ");
+  }
+  function Distance(a, b) {
+    return Math.abs(Dates.DaysBetween(a.date, b.date));
+  }
+  function HasSource(entry, kind) {
+    return entry.sources.some((source) => kind === source.kind);
+  }
+  function FindReport(candidates, incoming) {
+    const kind = incoming.sources[0].kind;
+    const otherKind = "sms" === kind ? "applepay" : "sms";
+    return candidates.filter((entry) => incoming.amount === entry.amount && HasSource(entry, otherKind) && !HasSource(entry, kind) && MAX_DAYS_BETWEEN_REPORTS >= Distance(entry, incoming)).sort((a, b) => Distance(a, incoming) - Distance(b, incoming) || Number(a.deleted) - Number(b.deleted))[0];
+  }
+  function FindExpense(entries, incoming) {
+    return void 0 === incoming.amount ? void 0 : FindReport(
+      entries.filter((entry) => "expense" === entry.type).filter((entry) => "credit" === entry.method),
+      incoming
+    );
+  }
+  function FindReview(entries, incoming) {
+    return HasSource(incoming, "applepay") ? FindReport(
+      entries.filter((entry) => "review" === entry.type).filter((entry) => !entry.deleted),
+      incoming
+    ) : void 0;
+  }
+  function Join(expense, incoming) {
+    const takeDate = "sms" === incoming.sources[0].kind && !expense.edited && !expense.deleted;
+    return {
+      ...expense,
+      date: takeDate ? incoming.date : expense.date,
+      sources: [...expense.sources, ...incoming.sources]
+    };
+  }
+  function AddExpense(entries, incoming, memory) {
+    const key = MerchantKey(incoming.merchant);
+    const category = Object.hasOwn(memory, key) ? memory[key] : incoming.category;
+    const review = FindReview(entries, incoming);
+    return void 0 === review ? { ...incoming, category } : {
+      ...incoming,
+      category,
+      id: review.id,
+      date: review.date,
+      sources: [...review.sources, ...incoming.sources]
+    };
+  }
+  function Combine(entries, incoming, memory) {
+    const expense = FindExpense(entries, incoming);
+    let result = incoming;
+    if (void 0 !== expense) {
+      result = Join(expense, incoming);
+    } else if ("expense" === incoming.type) {
+      result = AddExpense(entries, incoming, memory);
+    }
+    return result;
+  }
+  function Reread(review) {
+    const { kind, mailId } = review.sources[0];
+    return Messages.ParseMail({
+      id: mailId,
+      subject: `[EXP] ${kind}`,
+      body: review.text,
+      date: review.date
+    });
+  }
+  function ResolveReviews(entries, memory) {
+    const all = new Map(entries.map((entry) => [entry.id, entry]));
+    const changed = /* @__PURE__ */ new Map();
+    for (const review of entries) {
+      const reread = "review" === review.type && !review.deleted ? Reread(review) : null;
+      if ("expense" === reread?.type) {
+        all.delete(review.id);
+        const result = Combine([...all.values()], reread, memory);
+        if (result.id !== review.id) {
+          changed.set(review.id, { ...review, deleted: true });
+        }
+        all.set(result.id, result);
+        changed.set(result.id, result);
+      }
+    }
+    return changed;
+  }
+  function ImportMails(entries, mails, memory) {
+    const changed = ResolveReviews(entries, memory);
+    const all = new Map([
+      ...entries.map((entry) => [entry.id, entry]),
+      ...changed
+    ]);
+    const seen = new Set(entries.flatMap(
+      (entry) => entry.sources.map((source) => source.mailId)
+    ));
+    for (const mail of mails) {
+      const incoming = seen.has(mail.id) ? null : Messages.ParseMail(mail);
+      if (null !== incoming) {
+        const result = Combine([...all.values()], incoming, memory);
+        seen.add(mail.id);
+        all.set(result.id, result);
+        changed.set(result.id, result);
+      }
+    }
+    return [...changed.values()];
+  }
+  function HasTwin(entries, entry) {
+    return entries.some((other) => other.id !== entry.id && "expense" === other.type && !other.deleted && other.amount === entry.amount && MAX_DAYS_BETWEEN_REPORTS >= Distance(other, entry));
+  }
+  var Importer = { ImportMails, MerchantKey, HasTwin };
+
+  // src/editor.ts
+  var MAX_INSTALLMENTS = 60;
+  var DELETE = "מחק";
+  var CONFIRM_DELETE = "לחץ שוב למחיקה";
+  function NewId() {
+    return `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+  var Editor = class {
+    m_store;
+    m_onWarning;
+    m_dialog = Find("editor", HTMLDialogElement);
+    m_type = Find("type", HTMLSelectElement);
+    m_amount = Find("amount", HTMLInputElement);
+    m_merchant = Find("merchant", HTMLInputElement);
+    m_date = Find("date", HTMLInputElement);
+    m_category = Find("category", HTMLSelectElement);
+    m_method = Find("method", HTMLSelectElement);
+    m_installments = Find("installments", HTMLInputElement);
+    m_save = Find("save", HTMLButtonElement);
+    m_delete = Find("delete", HTMLButtonElement);
+    m_editing = null;
+    m_isTwinAccepted = false;
+    // onWarning gets problems that appear after the form was closed.
+    constructor(store2, onWarning) {
+      this.m_store = store2;
+      this.m_onWarning = onWarning;
+      this.m_type.addEventListener("change", () => this.FitFields());
+      OnClick("cancel", () => this.m_dialog.close());
+      OnClick("delete", () => void this.Delete());
+      Find("form", HTMLFormElement).addEventListener("submit", (event) => {
+        event.preventDefault();
+        void this.Save();
+      });
+    }
+    // Null opens an empty form of the given type.
+    Open(entry, newType = "expense") {
+      if (this.m_store.isReady) {
+        this.Fill(entry, newType);
+        this.m_dialog.showModal();
+      }
+    }
+    Fill(entry, newType) {
+      const isReview = "review" === entry?.type;
+      const expense = "expense" === entry?.type ? entry : null;
+      this.m_editing = entry;
+      this.m_isTwinAccepted = false;
+      SetText("editor-title", null === entry ? "תנועה חדשה" : "עריכת תנועה");
+      SetHidden("original", !isReview);
+      SetText("original", isReview ? entry.text : "");
+      this.m_type.value = isReview ? "expense" : entry?.type ?? newType;
+      this.FitFields();
+      this.m_amount.value = void 0 === entry?.amount ? "" : (entry.amount / 100).toFixed(2);
+      this.m_merchant.value = entry?.merchant ?? "";
+      this.m_date.value = entry?.date ?? Dates.Local(Date.now());
+      this.m_category.value = entry?.category ?? Categories.DEFAULT;
+      this.m_method.value = expense?.method ?? (isReview ? "credit" : "cash");
+      this.m_installments.value = String(expense?.installments ?? 1);
+      this.m_save.disabled = false;
+      this.m_delete.hidden = null === entry;
+      this.m_delete.textContent = DELETE;
+      SetText("form-error", "");
+    }
+    // Shows the fields that fit the chosen type.
+    FitFields() {
+      const type = this.m_type.value;
+      const isIncome = "income" === type;
+      const listed = Categories.Listed(this.m_store.settings, type);
+      const current = this.m_category.value;
+      const own = type === this.m_editing?.type ? this.m_editing.category : Categories.DEFAULT;
+      const names = listed.includes(own) ? listed : [own, ...listed];
+      this.m_category.replaceChildren(
+        ...names.map((name) => new Option(name, name))
+      );
+      this.m_category.value = names.includes(current) ? current : Categories.DEFAULT;
+      SetHidden("expense-fields", isIncome);
+      this.m_installments.disabled = isIncome;
+    }
+    // The entry as stored now: an import may have added a source since the
+    // form was opened.
+    Current() {
+      return this.m_store.entries.find(
+        (entry) => entry.id === this.m_editing?.id
+      ) ?? this.m_editing;
+    }
+    Read(amount) {
+      const old = this.Current();
+      const base = {
+        id: old?.id ?? NewId(),
+        amount,
+        merchant: this.m_merchant.value.trim(),
+        date: this.m_date.value,
+        category: this.m_category.value,
+        sources: old?.sources ?? [],
+        deleted: false,
+        edited: true
+      };
+      const installments = Math.floor(Number(this.m_installments.value)) || 1;
+      return "income" === this.m_type.value ? { ...base, type: "income" } : {
+        ...base,
+        type: "expense",
+        method: this.m_method.value,
+        installments: Math.min(
+          MAX_INSTALLMENTS,
+          Math.max(1, installments)
+        )
+      };
+    }
+    async Save() {
+      const amount = Money.Parse(this.m_amount.value);
+      if (null === amount || "" === this.m_merchant.value.trim()) {
+        SetText(
+          "form-error",
+          "צריך סכום חיובי (עד שתי ספרות אחרי הנקודה) ותיאור."
+        );
+      } else {
+        const entry = this.Read(amount);
+        if (this.NeedsTwinWarning(entry)) {
+          this.m_isTwinAccepted = true;
+          SetText("form-error", "כבר יש הוצאה באותו סכום ובאותם ימים. אם זו אותה קנייה, מחק את ההודעה. אם לא, לחץ שוב על שמור.");
+        } else {
+          await this.SaveEntry(entry);
+        }
+      }
+    }
+    // A message completed by hand may already be listed from the other report.
+    NeedsTwinWarning(entry) {
+      return "review" === this.m_editing?.type && !this.m_isTwinAccepted && Importer.HasTwin(this.m_store.entries, entry);
+    }
+    async SaveEntry(entry) {
+      const oldCategory = this.m_editing?.category ?? Categories.DEFAULT;
+      const isStored = await this.Store(() => this.m_store.Save(entry));
+      if (isStored && "expense" === entry.type && oldCategory !== entry.category) {
+        try {
+          await this.m_store.Remember(
+            Importer.MerchantKey(entry.merchant),
+            entry.category
+          );
+        } catch {
+          this.m_onWarning(
+            "התנועה נשמרה, אבל הקטגוריה לא תיזכר לעסק הזה."
+          );
+        }
+      }
+    }
+    // The first press only asks; the second one deletes.
+    async Delete() {
+      const entry = this.Current();
+      if (DELETE === this.m_delete.textContent) {
+        this.m_delete.textContent = CONFIRM_DELETE;
+      } else if (null !== entry) {
+        await this.Store(() => this.m_store.Remove(entry));
+      }
+    }
+    // Closes the form only once the change is stored.
+    async Store(write) {
+      const editing = this.m_editing;
+      let isStored = false;
+      this.m_save.disabled = true;
+      SetText("form-error", "שומר…");
+      try {
+        await write();
+        isStored = true;
+      } catch (error) {
+        SetText("form-error", SaveError(error));
+      }
+      this.m_save.disabled = false;
+      if (isStored && editing === this.m_editing) {
+        this.m_dialog.close();
+      }
+      return isStored;
+    }
+  };
+
+  // src/gmail.ts
+  var SERVER = "Gmail";
+  var PAGE_SIZE = 50;
+  var SUBJECT2 = /^\s*\[exp\]/i;
+  var OPTIONS = { cache: false };
+  function IsNew(message, knownIds) {
+    return SUBJECT2.test(message.subject ?? "") && !knownIds.has(message.id);
+  }
+  var Gmail = class {
+    m_connectors;
+    constructor(connectors) {
+      this.m_connectors = connectors;
+    }
+    async Load(knownIds, since) {
+      const messages = [];
+      for (const thread of await this.FindThreads(since)) {
+        const listed = thread.messages ?? [];
+        if (listed.length !== thread.messageCount || listed.some((message) => IsNew(message, knownIds))) {
+          messages.push(...await this.ReadThread(thread.id));
+        }
+      }
+      return messages.filter((message) => IsNew(message, knownIds) && (message.labelIds ?? []).includes("SENT")).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map((message) => ({
+        id: message.id,
+        subject: message.subject ?? "",
+        body: message.plaintextBody ?? "",
+        date: Dates.Local(message.date)
+      }));
+    }
+    async FindThreads(since) {
+      const query = "from:me to:me subject:exp after:" + since.replaceAll("-", "/");
+      const threads = [];
+      let pageToken = "";
+      do {
+        const page = await this.Call(
+          "search_threads",
+          {
+            query,
+            pageSize: PAGE_SIZE,
+            ..."" === pageToken ? {} : { pageToken }
+          }
+        );
+        threads.push(...page?.threads ?? []);
+        pageToken = page?.nextPageToken ?? "";
+      } while ("" !== pageToken);
+      return threads;
+    }
+    async ReadThread(threadId) {
+      const thread = await this.Call(
+        "get_thread",
+        { threadId, messageFormat: "PLAIN_TEXT" }
+      );
+      return thread?.messages ?? [];
+    }
+    async Call(tool, input) {
+      const { payload } = await this.m_connectors.callTool(
+        SERVER,
+        tool,
+        input,
+        OPTIONS
+      );
+      return payload;
+    }
+  };
+
+  // src/settings.ts
+  var SettingsForm = class {
+    m_store;
+    m_onSaved;
+    m_dialog = Find("settings", HTMLDialogElement);
+    m_startDay = Find("start-day", HTMLInputElement);
+    m_lists = {
+      expense: Find("expense-categories", HTMLTextAreaElement),
+      income: Find("income-categories", HTMLTextAreaElement)
+    };
+    constructor(store2, onSaved) {
+      this.m_store = store2;
+      this.m_onSaved = onSaved;
+      OnClick("settings-cancel", () => this.m_dialog.close());
+      Find("settings-form", HTMLFormElement).addEventListener(
+        "submit",
+        (event) => {
+          event.preventDefault();
+          void this.Save();
+        }
+      );
+    }
+    Open() {
+      const { settings: settings2 } = this.m_store;
+      this.m_startDay.value = String(settings2.startDay ?? 1);
+      this.m_lists.expense.value = Categories.Listed(settings2, "expense").join("\n");
+      this.m_lists.income.value = Categories.Listed(settings2, "income").join("\n");
+      SetText("settings-error", "");
+      this.m_dialog.showModal();
+    }
+    Names(type) {
+      return Categories.Clean(this.m_lists[type].value.split("\n"));
+    }
+    async Save() {
+      try {
+        await this.m_store.SaveSettings({
+          startDay: Number(this.m_startDay.value),
+          expense: this.Names("expense"),
+          income: this.Names("income")
+        });
+        this.m_onSaved();
+        this.m_dialog.close();
+      } catch (error) {
+        SetText("settings-error", SaveError(error));
+      }
+    }
+  };
+
+  // src/store.ts
+  var MEMORY_ID = "memory";
+  var SETTINGS_ID = "settings";
+  var Store = class {
+    m_collection = null;
+    m_isReady = false;
+    m_entries = [];
+    m_memory = {};
+    m_settings = {};
+    m_listeners = [];
+    get isReady() {
+      return this.m_isReady;
+    }
+    get entries() {
+      return this.m_entries;
+    }
+    get memory() {
+      return this.m_memory;
+    }
+    get settings() {
+      return this.m_settings;
+    }
+    // onError runs when the data can no longer be followed.
+    Connect(collection, onError) {
+      this.m_collection = collection;
+      collection.onSnapshot((snapshot) => {
+        const documents = new Map(
+          snapshot.docs.map((entry) => [entry.id, entry.data()])
+        );
+        const memory = documents.get(MEMORY_ID);
+        this.m_memory = memory?.map ?? {};
+        this.m_settings = documents.get(SETTINGS_ID) ?? {};
+        documents.delete(MEMORY_ID);
+        documents.delete(SETTINGS_ID);
+        this.m_entries = [...documents.values()];
+        this.m_isReady ||= !snapshot.metadata.fromCache;
+        this.m_listeners.forEach((listener) => listener());
+      }, (error) => {
+        this.m_isReady = false;
+        onError(error);
+      });
+    }
+    Subscribe(listener) {
+      this.m_listeners.push(listener);
+    }
+    async Save(entry) {
+      await this.Write(entry.id, entry);
+    }
+    async Remove(entry) {
+      await this.Write(entry.id, 0 < entry.sources.length ? { ...entry, deleted: true } : null);
+    }
+    async SaveSettings(settings2) {
+      await this.Write(SETTINGS_ID, settings2);
+    }
+    async Remember(merchantKey, category) {
+      this.m_memory = { ...this.m_memory, [merchantKey]: category };
+      await this.Write(MEMORY_ID, { map: this.m_memory });
+    }
+    async Write(id, data) {
+      if (null === this.m_collection) {
+        throw new Error("the store is not connected");
+      }
+      const target = this.m_collection.doc(id);
+      await (null === data ? target.delete() : target.set(data));
+    }
+  };
+
+  // src/sync.ts
+  var MS_PER_DAY2 = 24 * 60 * 60 * 1e3;
+  var FIRST_SYNC_DAYS = 365;
+  var OVERLAP_DAYS = 14;
+  var Sync = class {
+    m_store;
+    m_findSource;
+    m_onStatus;
+    m_isRunning = false;
+    m_canRunAuto = true;
+    // findSource gives null when this view has no access to mail.
+    constructor(store2, findSource, onStatus) {
+      this.m_store = store2;
+      this.m_findSource = findSource;
+      this.m_onStatus = onStatus;
+    }
+    async Run() {
+      if (this.m_store.isReady && !this.m_isRunning) {
+        this.m_isRunning = true;
+        this.m_onStatus({ state: "running" });
+        const status = await this.Import();
+        this.m_isRunning = false;
+        this.m_onStatus(status);
+      }
+    }
+    async RunAuto() {
+      if (this.m_canRunAuto) {
+        await this.Run();
+      }
+    }
+    async Import() {
+      let status = { state: "unavailable" };
+      try {
+        const source = await this.m_findSource();
+        if (null !== source) {
+          status = {
+            state: "done",
+            changed: await this.ImportFrom(source)
+          };
+        }
+        this.m_canRunAuto = true;
+      } catch (error) {
+        const { code, retryable } = error;
+        this.m_canRunAuto = true === retryable;
+        status = { state: "failed", code };
+      }
+      return status;
+    }
+    async ImportFrom(source) {
+      const knownIds = new Set(this.m_store.entries.flatMap(
+        (entry) => entry.sources.map(({ mailId }) => mailId)
+      ));
+      const mails = await source.Load(knownIds, this.StartDate());
+      const changed = Importer.ImportMails(
+        this.m_store.entries,
+        mails,
+        this.ListedMemory()
+      );
+      for (const entry of changed) {
+        await this.m_store.Save(entry);
+      }
+      return changed.length;
+    }
+    // Reads a little further back than the newest imported mail.
+    StartDate() {
+      const newest = this.m_store.entries.filter((entry) => 0 < entry.sources.length && !entry.edited).map((entry) => entry.date).sort().at(-1);
+      const from = void 0 === newest ? Date.now() - FIRST_SYNC_DAYS * MS_PER_DAY2 : Date.parse(newest) - OVERLAP_DAYS * MS_PER_DAY2;
+      return new Date(from).toISOString().slice(0, 10);
+    }
+    // A category the user removed from the list is no longer applied.
+    ListedMemory() {
+      const listed = Categories.Listed(this.m_store.settings, "expense");
+      return Object.fromEntries(Object.entries(this.m_store.memory).filter(([, category]) => listed.includes(category)));
+    }
+  };
+
+  // src/budget.ts
+  function Shares(entry, startDay = 1) {
+    let shares = [];
+    if (!entry.deleted && "review" !== entry.type) {
+      const parts = "expense" === entry.type ? Math.max(1, entry.installments ?? 1) : 1;
+      const each = Math.floor(entry.amount / parts);
+      const first = entry.amount - each * (parts - 1);
+      const start = Dates.PeriodOf(entry.date, startDay);
+      shares = Array.from({ length: parts }, (_, i) => ({
+        month: Dates.AddMonths(start, i),
+        amount: 0 === i ? first : each
+      }));
+    }
+    return shares;
+  }
+  function ItemsOf(entry, month, startDay) {
+    const shares = Shares(entry, startDay);
+    const index = shares.findIndex((share) => month === share.month);
+    return "review" === entry.type || -1 === index ? [] : [{
+      entry,
+      amount: shares[index].amount,
+      part: index + 1,
+      parts: shares.length
+    }];
+  }
+  function MonthSummary(entries, month, startDay = 1) {
+    const items = entries.flatMap(
+      (entry) => ItemsOf(entry, month, startDay)
+    );
+    const categories = /* @__PURE__ */ new Map();
+    let income = 0;
+    let expense = 0;
+    for (const { entry, amount } of items) {
+      if ("income" === entry.type) {
+        income += amount;
+      } else {
+        expense += amount;
+        categories.set(
+          entry.category,
+          (categories.get(entry.category) ?? 0) + amount
+        );
+      }
+    }
+    items.sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+    const byCategory = [...categories].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount);
+    return { income, expense, balance: income - expense, byCategory, items };
+  }
+  function Trend(entries, month, count, startDay = 1) {
+    return Array.from({ length: count }, (_, i) => {
+      const current = Dates.AddMonths(month, i - count + 1);
+      const { income, expense } = MonthSummary(entries, current, startDay);
+      return { month: current, income, expense };
+    });
+  }
+  var Budget = { Shares, MonthSummary, Trend };
+
+  // src/view.ts
+  var MONTHS_IN_TREND = 6;
+  var METHOD_NAMES = { cash: "מזומן", bit: "ביט", credit: "אשראי" };
+  var SYNC_ERRORS = {
+    needs_reauth: "החיבור ל-Gmail פג. חבר אותו מחדש בהגדרות claude.ai.",
+    server_not_connected: "Gmail לא מחובר. חבר אותו בהגדרות claude.ai.",
+    approval_required: "צריך לאשר גישה ל-Gmail. לחץ על רענון ואשר.",
+    consent_required: "צריך לאשר גישה ל-Gmail. לחץ על רענון ואשר.",
+    not_in_manifest: "הגישה ל-Gmail לא אושרה לאפליקציה הזאת."
+  };
+  var shekels = new Intl.NumberFormat(
+    "he-IL",
+    { style: "currency", currency: "ILS" }
+  );
+  var monthName = DateFormat({ month: "long", year: "numeric" });
+  var shortMonth = DateFormat({ month: "short" });
+  var dayAndMonth = DateFormat({ day: "numeric", month: "long" });
+  var weekday = DateFormat(
+    { weekday: "long", day: "numeric", month: "long" }
+  );
+  function DateFormat(options) {
+    const format = new Intl.DateTimeFormat(
+      "he-IL",
+      { ...options, timeZone: "UTC" }
+    );
+    return (date) => format.format(new Date(date));
+  }
+  function Money2(agorot) {
+    return shekels.format(agorot / 100);
+  }
+  function Verdict({ income, expense, balance }) {
+    let verdict = "עוד אין תנועות בתקופה הזאת.";
+    if (0 > balance) {
+      verdict = 0 === income ? "עוד לא נרשמו הכנסות בתקופה הזאת." : "ההוצאות גדולות מההכנסות.";
+    } else if (0 < income) {
+      verdict = `הוצאת ${Math.round(100 * expense / income)}% מההכנסות.`;
+    }
+    return verdict;
+  }
+  function CategoryBar(category, amount, total, largest) {
+    const bar = Create("div", "", "bar");
+    const labels = Create("div");
+    const line = Create("i");
+    labels.append(
+      Create("span", category),
+      Create("small", `${Math.round(100 * amount / total)}%`),
+      Create("bdi", Money2(amount))
+    );
+    line.style.width = `${100 * amount / largest}%`;
+    bar.append(labels, line);
+    return bar;
+  }
+  var View = class {
+    m_store;
+    m_onOpen;
+    m_tab = "summary";
+    // The month shown; null follows today.
+    m_month = null;
+    // onOpen runs when the user taps an entry.
+    constructor(store2, onOpen) {
+      this.m_store = store2;
+      this.m_onOpen = onOpen;
+      OnClick("prev", () => this.StepMonth(-1));
+      OnClick("next", () => this.StepMonth(1));
+      for (const button of this.TabButtons()) {
+        button.addEventListener("click", () => {
+          this.m_tab = button.dataset["view"];
+          this.Render();
+        });
+      }
+      store2.Subscribe(() => this.Render());
+      this.Render();
+    }
+    get tab() {
+      return this.m_tab;
+    }
+    ShowMonth(month) {
+      this.m_month = month;
+      this.Render();
+    }
+    // Null hides the message.
+    ShowProblem(message) {
+      SetHidden("status", null === message);
+      SetText("status", message ?? "");
+    }
+    ShowSync(status) {
+      const time = (/* @__PURE__ */ new Date()).toLocaleTimeString(
+        "he-IL",
+        { hour: "2-digit", minute: "2-digit" }
+      );
+      Find("sync", HTMLButtonElement).disabled = "running" === status.state;
+      switch (status.state) {
+        case "done":
+          SetText("sync-status", 0 < status.changed ? `${time}: עודכנו ${status.changed} עסקאות מהמייל.` : `נבדק ב-${time}. אין חדש.`);
+          break;
+        case "unavailable":
+          SetText("sync-status", "הקליטה מ-Gmail לא זמינה כאן.");
+          break;
+        case "failed":
+          SetText("sync-status", SYNC_ERRORS[status.code ?? ""] ?? `הקליטה נכשלה (${status.code ?? "שגיאה"}). נסה שוב.`);
+          break;
+        case "running":
+          break;
+      }
+    }
+    get startDay() {
+      return this.m_store.settings.startDay ?? 1;
+    }
+    get month() {
+      return this.m_month ?? Dates.PeriodOf(Dates.Local(Date.now()), this.startDay);
+    }
+    TabButtons() {
+      return document.querySelectorAll("[data-view]");
+    }
+    StepMonth(step) {
+      this.ShowMonth(Dates.AddMonths(this.month, step));
+    }
+    Render() {
+      const summary = Budget.MonthSummary(
+        this.m_store.entries,
+        this.month,
+        this.startDay
+      );
+      this.RenderBalance(summary);
+      this.RenderTabs();
+      this.RenderCategories(summary);
+      this.RenderTrend();
+      this.RenderList(summary);
+      this.RenderReviews();
+    }
+    RenderBalance(summary) {
+      const { income, expense, balance } = summary;
+      const used = 0 === income ? 0 : 100 * expense / income;
+      SetText("month-title", this.PeriodName(this.month));
+      SetText("balance", Money2(balance));
+      SetText("income", Money2(income));
+      SetText("expense", Money2(expense));
+      SetText("verdict", Verdict(summary));
+      SetHidden("meter", 0 === income);
+      Find("meter-fill", HTMLElement).style.width = `${Math.min(100, used)}%`;
+    }
+    RenderTabs() {
+      SetHidden("view-summary", "summary" !== this.m_tab);
+      SetHidden("view-list", "summary" === this.m_tab);
+      Find("view-list", HTMLElement).className = this.m_tab;
+      for (const button of this.TabButtons()) {
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset["view"] === this.m_tab)
+        );
+      }
+    }
+    RenderCategories({ byCategory, expense }) {
+      const largest = byCategory[0]?.amount ?? 0;
+      const bars = byCategory.map(({ category, amount }) => CategoryBar(category, amount, expense, largest));
+      Find("categories", HTMLElement).replaceChildren(...0 < bars.length ? bars : [Create("p", "עוד לא נרשמו הוצאות בתקופה הזאת.", "empty")]);
+    }
+    RenderTrend() {
+      const trend = Budget.Trend(
+        this.m_store.entries,
+        this.month,
+        MONTHS_IN_TREND,
+        this.startDay
+      );
+      const largest = Math.max(
+        1,
+        ...trend.flatMap((point) => [point.income, point.expense])
+      );
+      Find("trend", HTMLElement).replaceChildren(
+        ...trend.map((point) => this.TrendColumn(point, largest))
+      );
+      Find("trend-axis", HTMLElement).replaceChildren(...trend.map(
+        (point) => Create("span", this.ShortName(point.month))
+      ));
+      SetText("trend-detail", this.TrendDetail(trend.at(-1)));
+    }
+    TrendColumn(point, largest) {
+      const column = Create("button");
+      const income = Create("i");
+      const expense = Create("i", "", "out");
+      column.type = "button";
+      column.title = this.TrendDetail(point);
+      column.setAttribute("aria-label", column.title);
+      column.setAttribute(
+        "aria-pressed",
+        String(point.month === this.month)
+      );
+      income.style.height = `${100 * point.income / largest}%`;
+      expense.style.height = `${100 * point.expense / largest}%`;
+      column.append(income, expense);
+      column.addEventListener("click", () => this.ShowMonth(point.month));
+      return column;
+    }
+    TrendDetail({ month, income, expense }) {
+      return `${this.PeriodName(month)}: הכנסות ${Money2(income)}, הוצאות ${Money2(expense)}`;
+    }
+    RenderList(summary) {
+      const rows = [];
+      let lastDay = "";
+      for (const { entry, amount, part, parts } of summary.items.filter((item) => this.m_tab === item.entry.type)) {
+        const day = this.DayName(entry.date);
+        const details = [
+          entry.category,
+          "expense" === entry.type ? METHOD_NAMES[entry.method] : "",
+          1 < parts ? `תשלום ${part} מתוך ${parts}` : ""
+        ];
+        if (lastDay !== day) {
+          rows.push(Create("li", day, "day"));
+          lastDay = day;
+        }
+        rows.push(this.Row(
+          entry,
+          entry.merchant,
+          details.filter(Boolean).join(" · "),
+          Money2(amount)
+        ));
+      }
+      const empty = "income" === this.m_tab ? "עוד לא נרשמו הכנסות בתקופה הזאת." : "עוד לא נרשמו הוצאות בתקופה הזאת.";
+      Find("list", HTMLElement).replaceChildren(
+        ...0 < rows.length ? rows : [Create("li", empty, "empty")]
+      );
+    }
+    RenderReviews() {
+      const rows = this.m_store.entries.filter((entry) => "review" === entry.type).filter((entry) => !entry.deleted).map((entry) => this.Row(
+        entry,
+        entry.text,
+        entry.date.split("-").reverse().join("/"),
+        void 0 === entry.amount ? "" : Money2(entry.amount)
+      ));
+      SetHidden("review", 0 === rows.length);
+      Find("review-list", HTMLElement).replaceChildren(...rows);
+    }
+    Row(entry, title, detail, amount) {
+      const item = Create("li");
+      const button = Create("button", "", "row");
+      const badge = Create("i", [...title.trim()][0] ?? "", "badge");
+      const label = Create("span");
+      button.type = "button";
+      badge.setAttribute("aria-hidden", "true");
+      label.append(Create("span", title), Create("small", detail));
+      button.append(badge, label, Create("bdi", amount));
+      button.addEventListener("click", () => this.m_onOpen(entry));
+      item.append(button);
+      return item;
+    }
+    PeriodName(month) {
+      const { from, to } = Dates.PeriodRange(month, this.startDay);
+      return 1 === this.startDay ? monthName(from) : `${dayAndMonth(from)} – ${dayAndMonth(to)}`;
+    }
+    ShortName(month) {
+      return 1 === this.startDay ? shortMonth(`${month}-01`) : `${this.startDay}/${Number(month.slice(5))}`;
+    }
+    DayName(date) {
+      const { from } = Dates.PeriodRange(this.month, this.startDay);
+      const age = Dates.DaysBetween(date, Dates.Local(Date.now()));
+      let name = weekday(date);
+      if (from > date) {
+        name = "תשלומים מקניות קודמות";
+      } else if (0 === age) {
+        name = "היום";
+      } else if (1 === age) {
+        name = "אתמול";
+      }
+      return name;
+    }
+  };
+
+  // src/main.ts
+  var LOAD_TIMEOUT_MS = 1e4;
+  var AUTO_SYNC_MS = 6e4;
+  var store = new Store();
+  var view = new View(store, (entry) => editor.Open(entry));
+  var editor = new Editor(store, (message) => view.ShowProblem(message));
+  var settings = new SettingsForm(store, () => view.ShowMonth(null));
+  var sync = new Sync(
+    store,
+    FindMailSource,
+    (status) => view.ShowSync(status)
+  );
+  async function FindMailSource() {
+    const connectors = await window.claude?.use("mcp") ?? null;
+    return null === connectors ? null : new Gmail(connectors);
+  }
+  function EnableEditing(isEnabled) {
+    Find("add", HTMLButtonElement).disabled = !isEnabled;
+    Find("open-settings", HTMLButtonElement).disabled = !isEnabled;
+  }
+  function FollowStore(collection) {
+    const timer = setTimeout(() => view.ShowProblem(
+      "הנתונים עוד לא נטענו. בדוק את החיבור."
+    ), LOAD_TIMEOUT_MS);
+    let isFollowing = false;
+    store.Subscribe(() => {
+      if (store.isReady && !isFollowing) {
+        isFollowing = true;
+        clearTimeout(timer);
+        view.ShowProblem(null);
+        EnableEditing(true);
+        void sync.Run();
+      }
+    });
+    store.Connect(collection, (error) => {
+      isFollowing = false;
+      clearTimeout(timer);
+      EnableEditing(false);
+      Find("sync", HTMLButtonElement).disabled = true;
+      view.ShowProblem(`טעינת הנתונים נכשלה (${error.code}).`);
+    });
+  }
+  async function Connect() {
+    const db = await window.claude?.use("db");
+    const user = await window.claude?.use("user");
+    const userId = await user?.id();
+    if (!db || !userId) {
+      view.ShowProblem(
+        "אין גישה לאחסון. פתח את האפליקציה מ-claude.ai כשאתה מחובר."
+      );
+    } else {
+      FollowStore(db.collection(`data/users/${userId}`));
+    }
+  }
+  function AutoSync() {
+    if ("visible" === document.visibilityState) {
+      void sync.RunAuto();
+    }
+  }
+  OnClick("add", () => editor.Open(
+    null,
+    "income" === view.tab ? "income" : "expense"
+  ));
+  OnClick("open-settings", () => settings.Open());
+  OnClick("sync", () => void sync.Run());
+  document.addEventListener("visibilitychange", AutoSync);
+  setInterval(AutoSync, AUTO_SYNC_MS);
+  void Connect();
+})();
+</script>
+</body>
+</html>

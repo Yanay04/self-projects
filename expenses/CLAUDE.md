@@ -76,20 +76,44 @@ Reading files and other non-mutating discovery is allowed before these gates.
 
 Do not claim role separation when one context has seen both sides.
 
-## JavaScript conventions
+## TypeScript conventions
 
 ### Files
 
-- `src/logic.js`: pure logic. No DOM, no network, no clock reads. Inputs are
-  arguments, outputs are return values.
-- `src/app.js`: UI, storage and Gmail. `index.html`: markup and style.
-- `test/`: tests, using only `node:test` and `node:assert`.
-- No frameworks and no third-party libraries.
+- `include/`: public declarations only. `types.ts` holds the shared data,
+  `i_<module>.ts` the interface of each module with its client documentation,
+  `platform.ts` the claude.ai runtime. No behavior.
+- `src/`: one responsibility per file; developer documentation goes here.
+- `test/`: one `<module>.test.ts` per module, `samples.ts` for made-up data.
+- `docs/`: `api.md` (exact rules), `setup.md` (phone), `install.md` (others).
+- `dist/expenses.html`: built by `make`, never edited by hand. It is the file
+  people install and the one published to the artifact as `index.html`.
+- No frameworks and no runtime libraries. `typescript`, `esbuild` and
+  `@types/node` are development tools only.
+
+### Dependencies between modules
+
+```text
+main -> view, editor, settings, sync, store, gmail     (creates and connects)
+view -> budget, dates        editor -> importer, categories, money, dates
+settings -> categories       sync -> importer, categories
+importer -> messages, dates  messages -> money, dates, categories
+budget -> dates              gmail -> dates
+```
+
+- Arrows never point back, and the logic modules (`money`, `dates`,
+  `categories`, `messages`, `importer`, `budget`) know nothing of the screen,
+  storage or mail.
+- `sync`, `view`, `editor` and `settings` receive the store as `IStore`; only
+  `main` knows the concrete `Store` and `Gmail`.
+- Only `view`, `editor`, `settings` and `main` touch the page, through `dom`.
 
 ### Naming and style
 
 - `PascalCase` for types and functions, `camelCase` for variables,
-  `UPPER_CASE` for constants. No mutable globals in `logic.js`.
+  `m_camelCase` for data members, `UPPER_CASE` for constants, `snake_case` for
+  file names, `I` prefix for interfaces. No mutable globals.
+- Opening braces on a new line.
 - Four spaces, no tabs, lines up to 80 characters when practical.
 - Constant on the left in comparisons (`null === value`).
 - No `continue`. `const` by default, `let` only when reassigned, never `var`.
@@ -106,7 +130,7 @@ card digits, merchant history, amounts or email addresses. Test data is made up.
 ## Verification
 
 ```sh
-node --test
+make test
 ```
 
 Do not report success unless it passed. State every gap in the handoff.
@@ -119,6 +143,6 @@ Do not report success unless it passed. State every gap in the handoff.
 - [ ] TDD tests cover required behavior and edge cases.
 - [ ] Coverage-oriented tests exercise error paths.
 - [ ] Held-out tests run independently, or the omission is disclosed.
-- [ ] `node --test` passes.
+- [ ] `make test` passes.
 - [ ] Review findings resolved or recorded.
 - [ ] Handoff lists changed files, commands run, results and limitations.
