@@ -4,4 +4,4 @@
 -Wextra
 -pthread
 -Iinclude
--Ids/include
+-I../ds/include

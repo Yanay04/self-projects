@@ -1,0 +1,6 @@
+-xc
+-ansi
+-Wall
+-Wextra
+-pthread
+-Iinclude

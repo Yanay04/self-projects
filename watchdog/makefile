@@ -3,7 +3,7 @@ CC = gcc
 CFLAGS = -ansi -pedantic-errors -Wall -Wextra -g
 CFLAGS += -pthread
 CFLAGS += -Iinclude
-CFLAGS += -Ids/include
+CFLAGS += -I../ds/include
 
 BIN_DIR = bin
 SRC_DIR = src
@@ -21,12 +21,12 @@ WD_EXEC_SRC = $(SRC_DIR)/watch_dog_exec.c $(LOGGER_SRC)
 WD_BLACK_TEST_SRC = $(TEST_DIR)/watch_dog_black_box_test.c
 WD_BLACK_TEST_TARGET = $(BIN_DIR)/watch_dog_black_box_test
 
-SCHEDULER_SRC = ds/src/scheduler.c
-TASK_SRC = ds/src/task.c
-PQ_SRC = ds/src/priority_queue.c
-HEAP_SRC = ds/src/heap.c
-DVECTOR_SRC = ds/src/dvector.c
-UID_SRC = ds/src/uid.c
+SCHEDULER_SRC = ../ds/src/scheduler.c
+TASK_SRC = ../ds/src/task.c
+PQ_SRC = ../ds/src/priority_queue.c
+HEAP_SRC = ../ds/src/heap.c
+DVECTOR_SRC = ../ds/src/dvector.c
+UID_SRC = ../ds/src/uid.c
 
 DS_SRC = $(SCHEDULER_SRC) \
 		 $(TASK_SRC) \
