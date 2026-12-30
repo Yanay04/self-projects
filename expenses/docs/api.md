@@ -85,7 +85,13 @@ inputs; `memory` maps `MerchantKey(merchant)` to a category.
 
 - Undeleted reviews among `entries` are parsed again first. One that can now be
   read becomes an expense with the same id. If its purchase is already listed,
-  the source joins that expense and the review is returned as deleted.
+  the source joins that expense and the review is returned as deleted, after
+  the expense. A review whose mail another entry already holds is only returned
+  as deleted.
+
+- A monthly expense's entry counts as the other report while it has no source
+  and is not deleted, so its card charge joins it instead of adding a second
+  expense.
 
 ### `MerchantKey(merchant)`
 
@@ -96,6 +102,53 @@ Trimmed, lower-cased, inner whitespace collapsed to one space.
 ### `Clean(names)`
 
 Trimmed, without empty names and repeats, order kept, with `אחר` always last.
+
+## Recurring
+
+### `Due(entries, expenses, today)`
+
+A monthly expense is charged on the day of `from`, or on the last day of a
+shorter month, from `from` to `until` (included). Every charge up to `today`
+that has no entry yet gets one: an expense with `recurring: "<id>/<YYYY-MM>"`,
+no sources, and an id made of the same two parts, so two devices create the
+same entry. An entry that was edited or marked as deleted still counts as that
+month's. Nothing is created ahead of time, and a change to the monthly expense
+does not touch entries that exist.
+
+When the method is `credit` and mail already reported an unclaimed card expense
+with the same amount at most one day from the charge, that expense is marked
+with `recurring` instead, and takes the name and category unless it was edited.
+The closest charge wins. An undeleted review with that amount counts as well: it
+becomes the month's expense, with its own id, date and source.
+A card charge more than one day away is listed separately.
+
+### `Next(expense, today)`
+
+The first charge after `today`, or null past `until`.
+
+## Classifier
+
+### `ParseRules(text, categories)`
+
+One rule per line: `word = category`, or `word, word = category`. The last `=`
+splits the line. `badLine` is the first line without a word, without `=` or
+with a category that is not in `categories`.
+
+### `Classify(entries, memory, rules)`
+
+Only an expense from mail that is not `edited`, not `deleted` and still in
+`אחר` can change. It gets the category in `memory` under `MemoryKey`, else that
+of a rule whose word appears in the merchant as whole words. Case and
+punctuation are ignored, so `bar` matches `Test Bar` and not `Barber`. The
+longest word wins, then the first rule.
+
+### `MemoryKey(entry)`
+
+`MerchantKey` of `mailMerchant`, else of `merchant`. The editor sets
+`mailMerchant` when it first saves an entry from mail, so a renamed entry still
+teaches the category of the name that the next mail will carry. `Recurring.Due`
+sets it too when it renames a charge. Entries first
+edited before this field existed do not have it.
 
 ## Dates
 
@@ -131,10 +184,22 @@ label is ignored. A thread whose listed messages are complete and all known is
 not read. `since` limits which threads are searched, so an older unknown mail
 in a matching thread is returned too.
 
+Up to 5 threads are read at the same time. The first failed read rejects the
+load and no other read is started. A call that is not answered within 60 seconds
+is cancelled and rejects with `{code: "timeout", retryable: true}`.
+
 ## Sync
 
 - A run starts 14 days before the newest entry that came from mail and was not
   edited, or a year back when there is none.
-- A remembered category is applied only while it is in the user's list.
-- After an error that is not `retryable`, automatic runs stop until a manual
-  run succeeds.
+- Changes are saved one at a time. If an entry that is about to be saved was
+  changed in the store since the import read it, the import is computed again
+  from the store, so an edit or a deletion made meanwhile is kept. Two devices
+  that write the same entry at the same moment are not covered: the storage has
+  no transactions and the last write wins.
+- A remembered category or a rule is applied only while its category is in the
+  user's list. Every run first lists the monthly expenses that are due and
+  classifies the stored entries, also when mail is not available. Rules, memory
+  or monthly expenses that change during a run apply to its next saves.
+- After an error that is not `retryable`, automatic runs do only that first part,
+  without a status, until a manual run succeeds.

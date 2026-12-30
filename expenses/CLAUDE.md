@@ -94,19 +94,27 @@ Do not claim role separation when one context has seen both sides.
 ### Dependencies between modules
 
 ```text
-main -> view, editor, settings, sync, store, gmail     (creates and connects)
-view -> budget, dates        editor -> importer, categories, money, dates
-settings -> categories       sync -> importer, categories
+main -> view, editor, settings, recurring_form, sync, store, gmail
+                                                       (creates and connects)
+view -> budget, dates, recurring
+recurring_form -> categories, money, dates, ids
+editor -> importer, categories, classifier,
+                                       money, dates, ids
+settings -> categories, classifier
+sync -> importer, categories, classifier, recurring, dates
+recurring -> dates
+classifier -> importer, categories
 importer -> messages, dates  messages -> money, dates, categories
 budget -> dates              gmail -> dates
 ```
 
 - Arrows never point back, and the logic modules (`money`, `dates`,
-  `categories`, `messages`, `importer`, `budget`) know nothing of the screen,
-  storage or mail.
-- `sync`, `view`, `editor` and `settings` receive the store as `IStore`; only
-  `main` knows the concrete `Store` and `Gmail`.
-- Only `view`, `editor`, `settings` and `main` touch the page, through `dom`.
+  `categories`, `messages`, `importer`, `classifier`, `recurring`, `budget`)
+  know nothing of the screen, storage or mail.
+- `sync`, `view`, `editor`, `settings` and `recurring_form` receive the store
+  as `IStore`; only `main` knows the concrete `Store` and `Gmail`.
+- Only `view`, `editor`, `settings`, `recurring_form` and `main` touch the
+  page, through `dom`.
 
 ### Naming and style
 

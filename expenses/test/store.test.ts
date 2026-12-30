@@ -110,3 +110,22 @@ test("writing before connecting is an error", async () =>
 {
     await assert.rejects(new Store().Save(MakeExpense()));
 });
+
+test("monthly expenses are kept apart, and their entries are only marked",
+    async () =>
+{
+    const { collection, store } = Connected();
+    const monthly = { id: "r", merchant: "Demo", amount: 100,
+        category: "אחר", method: "bit" as const, from: "2030-01-19" };
+    const entry = MakeExpense({ recurring: "r/2030-01" });
+
+    await store.SaveRecurring([monthly]);
+    await store.Save(entry);
+    collection.Send();
+    assert.deepEqual(store.recurring, [monthly]);
+    assert.deepEqual(store.entries, [entry]);
+
+    await store.Remove(entry);
+    assert.deepEqual(collection.documents.get("e1"),
+        { ...entry, deleted: true });
+});

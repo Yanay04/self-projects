@@ -4,7 +4,9 @@ export type SyncStatus =
     { state: "unavailable" } |
     { state: "failed"; code: string | undefined };
 
-// Brings new mails into the store. Only one run at a time.
+// Brings new mails and due monthly expenses into the store, and classifies
+// charges, stored ones too.
+// Only one run at a time.
 export interface ISync
 {
     // Never rejects: failures are reported as a status.

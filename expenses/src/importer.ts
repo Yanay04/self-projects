@@ -24,6 +24,13 @@ function HasSource(entry: Entry, kind: MailKind): boolean
     return entry.sources.some((source) => kind === source.kind);
 }
 
+// A monthly expense that was created before its card charge was reported.
+function IsUnreported(entry: Entry): boolean
+{
+    return undefined !== entry.recurring && 0 === entry.sources.length &&
+        !entry.deleted;
+}
+
 // The closest entry that holds only the other report of this purchase.
 function FindReport<T extends Entry>(candidates: T[],
     incoming: Expense | Review): T | undefined
@@ -33,7 +40,8 @@ function FindReport<T extends Entry>(candidates: T[],
 
     return candidates
         .filter((entry) => incoming.amount === entry.amount &&
-            HasSource(entry, otherKind) && !HasSource(entry, kind) &&
+            (HasSource(entry, otherKind) || IsUnreported(entry)) &&
+            !HasSource(entry, kind) &&
             MAX_DAYS_BETWEEN_REPORTS >= Distance(entry, incoming))
         .sort((a, b) => Distance(a, incoming) - Distance(b, incoming) ||
             Number(a.deleted) - Number(b.deleted))[0];
@@ -108,6 +116,16 @@ function Reread(review: Review): Expense | Review | null
         body: review.text, date: review.date });
 }
 
+// Whether a joined purchase already holds this review's mail: an earlier import
+// stopped before it could mark the review as deleted.
+function IsJoined(entries: Iterable<Entry>, review: Entry): boolean
+{
+    const { mailId } = review.sources[0]!;
+
+    return [...entries].some((entry) => entry.id !== review.id &&
+        entry.sources.some((source) => mailId === source.mailId));
+}
+
 function ResolveReviews(entries: Entry[],
     memory: CategoryMemory): Map<string, Entry>
 {
@@ -119,20 +137,26 @@ function ResolveReviews(entries: Entry[],
         const reread = "review" === review.type && !review.deleted
             ? Reread(review) : null;
 
-        if ("expense" === reread?.type)
+        if ("expense" === reread?.type && IsJoined(all.values(), review))
+        {
+            changed.set(review.id, { ...review, deleted: true });
+        }
+        else if ("expense" === reread?.type)
         {
             all.delete(review.id);
 
             const result = Combine([...all.values()], reread, memory);
 
-            // Keep the mail known when its purchase is already listed.
+            all.set(result.id, result);
+            changed.set(result.id, result);
+
+            // Keep the mail known when its purchase is already listed. The
+            // purchase comes first: if saving stops between the two, the
+            // next import can still finish.
             if (result.id !== review.id)
             {
                 changed.set(review.id, { ...review, deleted: true });
             }
-
-            all.set(result.id, result);
-            changed.set(result.id, result);
         }
     }
 

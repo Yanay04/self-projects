@@ -90,6 +90,82 @@ test("mail that was not sent by this account is ignored", async () =>
         []);
 });
 
+// Threads whose reads end only when the test says so.
+function SlowGmail(count: number)
+{
+    const ids = Array.from({ length: count }, (_, i) => `t${i}`);
+    const threads = ids.map((id) => Thread(id, [Message(id)]));
+    const state = { active: 0, most: 0, reads: 0, failOn: "" };
+
+    return {
+        state,
+        async callTool(_server: string, tool: string, input: any)
+        {
+            if ("search_threads" === tool)
+            {
+                return { payload: { threads } };
+            }
+
+            state.reads += 1;
+            state.active += 1;
+            state.most = Math.max(state.most, state.active);
+            await new Promise((resolve) => setTimeout(resolve,
+                "t0" === input.threadId ? 20 : 2));
+            state.active -= 1;
+
+            if (state.failOn === input.threadId)
+            {
+                throw { code: "rate_limited", retryable: true };
+            }
+
+            return { payload: { messages: [Message(input.threadId)] } };
+        }
+    };
+}
+
+test("threads are read a few at a time, all of them, in order", async () =>
+{
+    const gmail = SlowGmail(23);
+    const mails = await new Gmail(gmail).Load(new Set(), "2030-03-01");
+
+    assert.equal(gmail.state.most, 5);
+    assert.equal(gmail.state.reads, 23);
+    assert.deepEqual(mails.map((mail) => mail.id),
+        Array.from({ length: 23 }, (_, i) => `t${i}`));
+});
+
+test("a failed read stops the reads that did not start", async () =>
+{
+    const gmail = SlowGmail(23);
+
+    gmail.state.failOn = "t1";
+    await assert.rejects(new Gmail(gmail).Load(new Set(), "2030-03-01"),
+        { code: "rate_limited" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(10 > gmail.state.reads);
+});
+
+test("a call that is never answered ends as a passing error", async () =>
+{
+    // The platform rejects with "cancelled" when the signal fires.
+    const gmail: Connectors = {
+        callTool: (_server, _tool, _input, { signal }) =>
+            new Promise((_, reject) =>
+            {
+                const keepAlive = setTimeout(() => {}, 1000);
+
+                signal?.addEventListener("abort", () =>
+                {
+                    clearTimeout(keepAlive);
+                    reject({ code: "cancelled" });
+                });
+            })
+    };
+
+    await assert.rejects(new Gmail(gmail, 10).Load(new Set(), "2030-03-01"),
+        { code: "timeout", retryable: true });
+});
+
 test("connector errors reach the caller", async () =>
 {
     const gmail: Connectors = { callTool: async () =>

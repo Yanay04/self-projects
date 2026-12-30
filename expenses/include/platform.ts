@@ -38,7 +38,8 @@ export interface User
 export interface Connectors
 {
     callTool(server: string, tool: string, input: object,
-        options: { cache: boolean }): Promise<{ payload?: unknown }>;
+        options: { cache: boolean; signal?: AbortSignal }):
+        Promise<{ payload?: unknown }>;
 }
 
 export interface Capabilities

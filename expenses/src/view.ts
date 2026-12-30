@@ -5,21 +5,25 @@ import type { Summary, TrendPoint } from "../include/i_budget.ts";
 import type { IStore } from "../include/i_store.ts";
 import type { SyncStatus } from "../include/i_sync.ts";
 import type {
-    Agorot, DateText, Entry, MonthText
+    Agorot, DateText, Entry, Method, MonthText, RecurringExpense
 } from "../include/types.ts";
 import { Budget } from "./budget.ts";
 import { Dates } from "./dates.ts";
+import { Recurring } from "./recurring.ts";
 import { Create, Find, OnClick, SetHidden, SetText } from "./dom.ts";
 
 type Tab = "summary" | "expense" | "income";
 
 const MONTHS_IN_TREND = 6;
-const METHOD_NAMES = { cash: "מזומן", bit: "ביט", credit: "אשראי" };
+const METHOD_NAMES: Record<Method, string> = {
+    cash: "מזומן", bit: "ביט", credit: "אשראי", transfer: "העברה בנקאית"
+};
 const SYNC_ERRORS: Readonly<Record<string, string>> = {
     needs_reauth: "החיבור ל-Gmail פג. חבר אותו מחדש בהגדרות claude.ai.",
     server_not_connected: "Gmail לא מחובר. חבר אותו בהגדרות claude.ai.",
     approval_required: "צריך לאשר גישה ל-Gmail. לחץ על רענון ואשר.",
     consent_required: "צריך לאשר גישה ל-Gmail. לחץ על רענון ואשר.",
+    timeout: "Gmail לא ענה בזמן. הבדיקה הבאה תנסה שוב.",
     not_in_manifest: "הגישה ל-Gmail לא אושרה לאפליקציה הזאת."
 };
 
@@ -82,15 +86,18 @@ export class View
 {
     private readonly m_store: IStore;
     private readonly m_onOpen: (entry: Entry) => void;
+    private readonly m_onOpenRecurring: (expense: RecurringExpense) => void;
     private m_tab: Tab = "summary";
     // The month shown; null follows today.
     private m_month: MonthText | null = null;
 
-    // onOpen runs when the user taps an entry.
-    constructor(store: IStore, onOpen: (entry: Entry) => void)
+    // The callbacks run when the user taps an entry or a monthly expense.
+    constructor(store: IStore, onOpen: (entry: Entry) => void,
+        onOpenRecurring: (expense: RecurringExpense) => void)
     {
         this.m_store = store;
         this.m_onOpen = onOpen;
+        this.m_onOpenRecurring = onOpenRecurring;
 
         OnClick("prev", () => this.StepMonth(-1));
         OnClick("next", () => this.StepMonth(1));
@@ -137,7 +144,7 @@ export class View
         {
             case "done":
                 SetText("sync-status", 0 < status.changed
-                    ? `${time}: עודכנו ${status.changed} עסקאות מהמייל.`
+                    ? `${time}: עודכנו ${status.changed} עסקאות.`
                     : `נבדק ב-${time}. אין חדש.`);
                 break;
 
@@ -186,6 +193,7 @@ export class View
         this.RenderCategories(summary);
         this.RenderTrend();
         this.RenderList(summary);
+        this.RenderRecurring();
         this.RenderReviews();
     }
 
@@ -278,6 +286,7 @@ export class View
             const day = this.DayName(entry.date);
             const details = [entry.category,
                 "expense" === entry.type ? METHOD_NAMES[entry.method] : "",
+                undefined === entry.recurring ? "" : "קבועה",
                 1 < parts ? `תשלום ${part} מתוך ${parts}` : ""];
 
             if (lastDay !== day)
@@ -286,8 +295,9 @@ export class View
                 lastDay = day;
             }
 
-            rows.push(this.Row(entry, entry.merchant,
-                details.filter(Boolean).join(" · "), Money(amount)));
+            rows.push(this.Row(entry.merchant,
+                details.filter(Boolean).join(" · "), Money(amount),
+                () => this.m_onOpen(entry)));
         }
 
         const empty = "income" === this.m_tab
@@ -298,21 +308,39 @@ export class View
             ...(0 < rows.length ? rows : [Create("li", empty, "empty")]));
     }
 
+    private RenderRecurring(): void
+    {
+        const today = Dates.Local(Date.now());
+        const rows = this.m_store.recurring.map((expense) =>
+        {
+            const next = Recurring.Next(expense, today);
+            const detail = null === next
+                ? "הסתיימה" : `החיוב הבא: ${dayAndMonth(next)}`;
+
+            return this.Row(expense.merchant, detail, Money(expense.amount),
+                () => this.m_onOpenRecurring(expense));
+        });
+
+        SetHidden("view-recurring", "expense" !== this.m_tab);
+        Find("recurring-list", HTMLElement).replaceChildren(...rows);
+    }
+
     private RenderReviews(): void
     {
         const rows = this.m_store.entries
             .filter((entry) => "review" === entry.type)
             .filter((entry) => !entry.deleted)
-            .map((entry) => this.Row(entry, entry.text,
+            .map((entry) => this.Row(entry.text,
                 entry.date.split("-").reverse().join("/"),
-                undefined === entry.amount ? "" : Money(entry.amount)));
+                undefined === entry.amount ? "" : Money(entry.amount),
+                () => this.m_onOpen(entry)));
 
         SetHidden("review", 0 === rows.length);
         Find("review-list", HTMLElement).replaceChildren(...rows);
     }
 
-    private Row(entry: Entry, title: string, detail: string,
-        amount: string): HTMLElement
+    private Row(title: string, detail: string, amount: string,
+        onOpen: () => void): HTMLElement
     {
         const item = Create("li");
         const button = Create("button", "", "row");
@@ -323,7 +351,7 @@ export class View
         badge.setAttribute("aria-hidden", "true");
         label.append(Create("span", title), Create("small", detail));
         button.append(badge, label, Create("bdi", amount));
-        button.addEventListener("click", () => this.m_onOpen(entry));
+        button.addEventListener("click", onOpen);
         item.append(button);
 
         return item;

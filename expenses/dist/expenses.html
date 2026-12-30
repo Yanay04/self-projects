@@ -193,14 +193,14 @@ input, select, textarea {
     background: var(--soft); border: 1px solid var(--line);
     border-radius: 12px; color: var(--ink);
 }
-#amount { font-size: 1.7rem; font-weight: 700; min-height: 60px; }
+#amount, #recurring-amount { font-size: 1.7rem; font-weight: 700; min-height: 60px; }
 .actions { display: flex; gap: 8px; }
 .actions .primary { flex: 1; }
 #original {
     background: var(--soft); border-radius: 12px; padding: 10px 12px;
     white-space: pre-line;
 }
-#form-error:empty, #settings-error:empty { display: none; }
+#form-error:empty, #settings-error:empty, #recurring-error:empty { display: none; }
 </style>
 </head>
 <body>
@@ -253,6 +253,14 @@ input, select, textarea {
         <ul id="list"></ul>
     </section>
 
+    <section id="view-recurring" hidden>
+        <h2>הוצאות קבועות</h2>
+        <p class="muted">נרשמות לבד כל חודש ביום החיוב.</p>
+        <ul id="recurring-list"></ul>
+        <button id="add-recurring" type="button" disabled>הוסף הוצאה
+            קבועה</button>
+    </section>
+
     <section id="review" hidden>
         <h2>הודעות לבדיקה</h2>
         <p class="muted">ההודעות האלה לא נכללות בסכומים עד שתשלים אותן. לחץ על הודעה
@@ -289,6 +297,7 @@ input, select, textarea {
                 <select id="method">
                     <option value="cash">מזומן</option>
                     <option value="bit">ביט</option>
+                    <option value="transfer">העברה בנקאית</option>
                     <option value="credit">אשראי</option>
                 </select>
             </label>
@@ -302,6 +311,48 @@ input, select, textarea {
             <button id="save" type="submit" class="primary">שמור</button>
             <button type="button" id="cancel">ביטול</button>
             <button type="button" id="delete">מחק</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="recurring" aria-labelledby="recurring-title">
+    <form id="recurring-form">
+        <h2 id="recurring-title"></h2>
+        <label>סכום בשקלים
+            <input id="recurring-amount" inputmode="decimal" required
+                autocomplete="off">
+        </label>
+        <label>תיאור
+            <input id="recurring-merchant" required autocomplete="off">
+        </label>
+        <div class="pair">
+            <label>קטגוריה <select id="recurring-category"></select></label>
+            <label>אמצעי תשלום
+                <select id="recurring-method">
+                    <option value="credit">אשראי</option>
+                    <option value="bit">ביט</option>
+                    <option value="transfer">העברה בנקאית</option>
+                    <option value="cash">מזומן</option>
+                </select>
+            </label>
+        </div>
+        <div class="pair">
+            <label>חיוב ראשון
+                <input id="recurring-from" type="date"
+                    max="9999-12-31" required>
+            </label>
+            <label>עד (לא חובה)
+                <input id="recurring-until" type="date"
+                    max="9999-12-31">
+            </label>
+        </div>
+        <p class="muted">שינוי או הפסקה חלים רק על חודשים שעוד לא נרשמו.</p>
+        <p id="recurring-error" class="muted" role="alert"></p>
+        <div class="actions">
+            <button id="recurring-save" type="submit"
+                class="primary">שמור</button>
+            <button type="button" id="recurring-cancel">ביטול</button>
+            <button type="button" id="recurring-stop">הפסק</button>
         </div>
     </form>
 </dialog>
@@ -320,6 +371,13 @@ input, select, textarea {
         </label>
         <label>הכנסות
             <textarea id="income-categories" rows="4"></textarea>
+        </label>
+        <p class="muted">כללים לחיובי אשראי: מילה משם העסק, סימן = וקטגוריה,
+            כלל בכל שורה. הם חלים גם על חיובים קיימים שנשארו ב"אחר" ולא
+            ערכת. מה שסיווגת בעצמך קודם לכללים.</p>
+        <label>כללי סיווג
+            <textarea id="rules" rows="6" dir="auto"
+                placeholder="bar, cafe = מסעדות"></textarea>
         </label>
         <p id="settings-error" class="muted" role="alert"></p>
         <div class="actions">
@@ -586,10 +644,13 @@ input, select, textarea {
   function HasSource(entry, kind) {
     return entry.sources.some((source) => kind === source.kind);
   }
+  function IsUnreported(entry) {
+    return void 0 !== entry.recurring && 0 === entry.sources.length && !entry.deleted;
+  }
   function FindReport(candidates, incoming) {
     const kind = incoming.sources[0].kind;
     const otherKind = "sms" === kind ? "applepay" : "sms";
-    return candidates.filter((entry) => incoming.amount === entry.amount && HasSource(entry, otherKind) && !HasSource(entry, kind) && MAX_DAYS_BETWEEN_REPORTS >= Distance(entry, incoming)).sort((a, b) => Distance(a, incoming) - Distance(b, incoming) || Number(a.deleted) - Number(b.deleted))[0];
+    return candidates.filter((entry) => incoming.amount === entry.amount && (HasSource(entry, otherKind) || IsUnreported(entry)) && !HasSource(entry, kind) && MAX_DAYS_BETWEEN_REPORTS >= Distance(entry, incoming)).sort((a, b) => Distance(a, incoming) - Distance(b, incoming) || Number(a.deleted) - Number(b.deleted))[0];
   }
   function FindExpense(entries, incoming) {
     return void 0 === incoming.amount ? void 0 : FindReport(
@@ -642,19 +703,25 @@ input, select, textarea {
       date: review.date
     });
   }
+  function IsJoined(entries, review) {
+    const { mailId } = review.sources[0];
+    return [...entries].some((entry) => entry.id !== review.id && entry.sources.some((source) => mailId === source.mailId));
+  }
   function ResolveReviews(entries, memory) {
     const all = new Map(entries.map((entry) => [entry.id, entry]));
     const changed = /* @__PURE__ */ new Map();
     for (const review of entries) {
       const reread = "review" === review.type && !review.deleted ? Reread(review) : null;
-      if ("expense" === reread?.type) {
+      if ("expense" === reread?.type && IsJoined(all.values(), review)) {
+        changed.set(review.id, { ...review, deleted: true });
+      } else if ("expense" === reread?.type) {
         all.delete(review.id);
         const result = Combine([...all.values()], reread, memory);
+        all.set(result.id, result);
+        changed.set(result.id, result);
         if (result.id !== review.id) {
           changed.set(review.id, { ...review, deleted: true });
         }
-        all.set(result.id, result);
-        changed.set(result.id, result);
       }
     }
     return changed;
@@ -684,12 +751,63 @@ input, select, textarea {
   }
   var Importer = { ImportMails, MerchantKey, HasTwin };
 
+  // src/classifier.ts
+  function Words(text) {
+    return ` ${text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()} `;
+  }
+  function ParseLine(line, categories) {
+    const split = line.lastIndexOf("=");
+    const category = line.slice(split + 1).trim();
+    const words = line.slice(0, Math.max(0, split)).split(",").map((word) => word.trim()).filter((word) => "" !== Words(word).trim());
+    return categories.includes(category) ? words.map((word) => ({ word, category })) : [];
+  }
+  function ParseRules(text, categories) {
+    const lines = text.split("\n").map((line) => line.trim()).filter((line) => "" !== line);
+    const parsed = lines.map((line) => ParseLine(line, categories));
+    const bad = parsed.findIndex((rules) => 0 === rules.length);
+    return { rules: parsed.flat(), badLine: lines[bad] ?? null };
+  }
+  function FormatRules(rules) {
+    return rules.map(({ word, category }) => `${word} = ${category}`).join("\n");
+  }
+  function MemoryKey(entry) {
+    return Importer.MerchantKey(entry.mailMerchant ?? entry.merchant);
+  }
+  function FindRule(merchant, rules) {
+    const words = Words(merchant);
+    return rules.filter(({ word }) => words.includes(Words(word))).sort((a, b) => Words(b.word).length - Words(a.word).length)[0]?.category;
+  }
+  function CategoryOf(entry, memory, rules) {
+    const key = MemoryKey(entry);
+    const known = Object.hasOwn(memory, key) ? memory[key] : FindRule(entry.merchant, rules);
+    return known ?? entry.category;
+  }
+  function Classify(entries, memory, rules) {
+    return entries.filter((entry) => "expense" === entry.type && !entry.edited && !entry.deleted && 0 < entry.sources.length && Categories.DEFAULT === entry.category).map((entry) => ({
+      ...entry,
+      category: CategoryOf(entry, memory, rules)
+    })).filter((entry) => Categories.DEFAULT !== entry.category);
+  }
+  var Classifier = {
+    ParseRules,
+    FormatRules,
+    MemoryKey,
+    Classify
+  };
+
+  // src/ids.ts
+  function NewId() {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
   // src/editor.ts
   var MAX_INSTALLMENTS = 60;
   var DELETE = "מחק";
   var CONFIRM_DELETE = "לחץ שוב למחיקה";
-  function NewId() {
-    return `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  function MailMerchant(old) {
+    const isFromMail = null !== old && "review" !== old.type && 0 < old.sources.length && !old.edited && void 0 === old.recurring;
+    const name = old?.mailMerchant ?? (isFromMail ? old.merchant : void 0);
+    return void 0 === name ? {} : { mailMerchant: name };
   }
   var Editor = class {
     m_store;
@@ -771,11 +889,13 @@ input, select, textarea {
     Read(amount) {
       const old = this.Current();
       const base = {
-        id: old?.id ?? NewId(),
+        id: old?.id ?? `manual-${NewId()}`,
         amount,
         merchant: this.m_merchant.value.trim(),
         date: this.m_date.value,
         category: this.m_category.value,
+        ...MailMerchant(old),
+        ...void 0 === old?.recurring ? {} : { recurring: old.recurring },
         sources: old?.sources ?? [],
         deleted: false,
         edited: true
@@ -818,7 +938,7 @@ input, select, textarea {
       if (isStored && "expense" === entry.type && oldCategory !== entry.category) {
         try {
           await this.m_store.Remember(
-            Importer.MerchantKey(entry.merchant),
+            Classifier.MemoryKey(entry),
             entry.category
           );
         } catch {
@@ -860,25 +980,50 @@ input, select, textarea {
   // src/gmail.ts
   var SERVER = "Gmail";
   var PAGE_SIZE = 50;
+  var MAX_PARALLEL_READS = 5;
+  var CALL_TIMEOUT_MS = 6e4;
   var SUBJECT2 = /^\s*\[exp\]/i;
-  var OPTIONS = { cache: false };
   function IsNew(message, knownIds) {
     return SUBJECT2.test(message.subject ?? "") && !knownIds.has(message.id);
   }
-  var Gmail = class {
-    m_connectors;
-    constructor(connectors) {
-      this.m_connectors = connectors;
-    }
-    async Load(knownIds, since) {
-      const messages = [];
-      for (const thread of await this.FindThreads(since)) {
-        const listed = thread.messages ?? [];
-        if (listed.length !== thread.messageCount || listed.some((message) => IsNew(message, knownIds))) {
-          messages.push(...await this.ReadThread(thread.id));
+  async function MapParallel(items, limit, action) {
+    const results = [];
+    let next = 0;
+    async function Work() {
+      while (items.length > next) {
+        const index = next;
+        next += 1;
+        try {
+          results[index] = await action(items[index]);
+        } catch (error) {
+          next = items.length;
+          throw error;
         }
       }
-      return messages.filter((message) => IsNew(message, knownIds) && (message.labelIds ?? []).includes("SENT")).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map((message) => ({
+    }
+    await Promise.all(Array.from({ length: limit }, Work));
+    return results;
+  }
+  var Gmail = class {
+    m_connectors;
+    m_timeoutMs;
+    // timeoutMs limits each call, not the whole load.
+    constructor(connectors, timeoutMs = CALL_TIMEOUT_MS) {
+      this.m_connectors = connectors;
+      this.m_timeoutMs = timeoutMs;
+    }
+    async Load(knownIds, since) {
+      const threads = await this.FindThreads(since);
+      const unread = threads.filter((thread) => {
+        const listed = thread.messages ?? [];
+        return listed.length !== thread.messageCount || listed.some((message) => IsNew(message, knownIds));
+      });
+      const read = await MapParallel(
+        unread,
+        MAX_PARALLEL_READS,
+        (thread) => this.ReadThread(thread.id)
+      );
+      return read.flat().filter((message) => IsNew(message, knownIds) && (message.labelIds ?? []).includes("SENT")).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map((message) => ({
         id: message.id,
         subject: message.subject ?? "",
         body: message.plaintextBody ?? "",
@@ -911,13 +1056,150 @@ input, select, textarea {
       return thread?.messages ?? [];
     }
     async Call(tool, input) {
-      const { payload } = await this.m_connectors.callTool(
-        SERVER,
-        tool,
-        input,
-        OPTIONS
+      const signal = AbortSignal.timeout(this.m_timeoutMs);
+      try {
+        const { payload } = await this.m_connectors.callTool(
+          SERVER,
+          tool,
+          input,
+          { cache: false, signal }
+        );
+        return payload;
+      } catch (error) {
+        throw signal.aborted ? { code: "timeout", retryable: true } : error;
+      }
+    }
+  };
+
+  // src/recurring_form.ts
+  var MAX_MONTHS_BACK = 12;
+  var STOP = "הפסק";
+  var CONFIRM_STOP = "לחץ שוב להפסקה";
+  var RecurringForm = class {
+    m_store;
+    m_onSaved;
+    m_dialog = Find("recurring", HTMLDialogElement);
+    m_amount = Find("recurring-amount", HTMLInputElement);
+    m_merchant = Find("recurring-merchant", HTMLInputElement);
+    m_category = Find("recurring-category", HTMLSelectElement);
+    m_method = Find("recurring-method", HTMLSelectElement);
+    m_from = Find("recurring-from", HTMLInputElement);
+    m_until = Find("recurring-until", HTMLInputElement);
+    m_save = Find("recurring-save", HTMLButtonElement);
+    m_stop = Find("recurring-stop", HTMLButtonElement);
+    m_editing = null;
+    // Counts openings, so a slow save does not touch a form opened after it.
+    m_opening = 0;
+    constructor(store2, onSaved) {
+      this.m_store = store2;
+      this.m_onSaved = onSaved;
+      OnClick("recurring-cancel", () => this.m_dialog.close());
+      OnClick("recurring-stop", () => void this.Stop());
+      Find("recurring-form", HTMLFormElement).addEventListener(
+        "submit",
+        (event) => {
+          event.preventDefault();
+          void this.Save();
+        }
       );
-      return payload;
+    }
+    // Null opens an empty form.
+    Open(expense) {
+      if (this.m_store.isReady) {
+        this.Fill(expense);
+        this.m_dialog.showModal();
+      }
+    }
+    Fill(expense) {
+      const listed = Categories.Listed(this.m_store.settings, "expense");
+      const own = expense?.category ?? Categories.DEFAULT;
+      const names = listed.includes(own) ? listed : [own, ...listed];
+      this.m_opening += 1;
+      this.m_editing = expense;
+      SetText(
+        "recurring-title",
+        null === expense ? "הוצאה קבועה חדשה" : "עריכת הוצאה קבועה"
+      );
+      this.m_category.replaceChildren(
+        ...names.map((name) => new Option(name, name))
+      );
+      this.m_category.value = own;
+      this.m_amount.value = null === expense ? "" : (expense.amount / 100).toFixed(2);
+      this.m_merchant.value = expense?.merchant ?? "";
+      this.m_method.value = expense?.method ?? "credit";
+      this.m_from.value = expense?.from ?? Dates.Local(Date.now());
+      this.m_until.value = expense?.until ?? "";
+      this.m_save.disabled = false;
+      this.m_stop.hidden = null === expense;
+      this.m_stop.textContent = STOP;
+      SetText("recurring-error", "");
+    }
+    Problem(amount) {
+      const oldest = Dates.AddMonths(
+        Dates.Local(Date.now()).slice(0, 7),
+        -MAX_MONTHS_BACK
+      );
+      const from = this.m_from.value;
+      const until = this.m_until.value;
+      let problem = null;
+      if (null === amount || "" === this.m_merchant.value.trim()) {
+        problem = "צריך סכום חיובי (עד שתי ספרות אחרי הנקודה) ותיאור.";
+      } else if (!Dates.IsReal(from) || "" !== until && !Dates.IsReal(until)) {
+        problem = "התאריך לא תקין.";
+      } else if ("" !== until && from > until) {
+        problem = "תאריך הסיום מוקדם מהחיוב הראשון.";
+      } else if (from !== this.m_editing?.from && oldest > from) {
+        problem = "החיוב הראשון יכול להיות עד שנה אחורה.";
+      }
+      return problem;
+    }
+    async Save() {
+      const amount = Money.Parse(this.m_amount.value);
+      const problem = this.Problem(amount);
+      if (null !== problem) {
+        SetText("recurring-error", problem);
+      } else {
+        const until = this.m_until.value;
+        await this.Store({
+          id: this.m_editing?.id ?? NewId(),
+          merchant: this.m_merchant.value.trim(),
+          amount,
+          category: this.m_category.value,
+          method: this.m_method.value,
+          from: this.m_from.value,
+          ..."" === until ? {} : { until }
+        });
+      }
+    }
+    // The first press only asks; the second one stops the expense.
+    async Stop() {
+      if (STOP === this.m_stop.textContent) {
+        this.m_stop.textContent = CONFIRM_STOP;
+      } else {
+        await this.Store(null);
+      }
+    }
+    // Replaces the edited expense; null removes it.
+    async Store(expense) {
+      const opening = this.m_opening;
+      const id = this.m_editing?.id;
+      const { recurring: recurring2 } = this.m_store;
+      const others = recurring2.filter((other) => id !== other.id);
+      this.m_save.disabled = true;
+      try {
+        await this.m_store.SaveRecurring(
+          null === expense ? others : [...others, expense]
+        );
+        this.m_onSaved();
+        if (opening === this.m_opening) {
+          this.m_dialog.close();
+        }
+      } catch (error) {
+        if (opening === this.m_opening) {
+          SetText("recurring-error", SaveError(error));
+          this.m_save.disabled = false;
+        }
+      }
     }
   };
 
@@ -931,6 +1213,7 @@ input, select, textarea {
       expense: Find("expense-categories", HTMLTextAreaElement),
       income: Find("income-categories", HTMLTextAreaElement)
     };
+    m_rules = Find("rules", HTMLTextAreaElement);
     constructor(store2, onSaved) {
       this.m_store = store2;
       this.m_onSaved = onSaved;
@@ -948,6 +1231,7 @@ input, select, textarea {
       this.m_startDay.value = String(settings2.startDay ?? 1);
       this.m_lists.expense.value = Categories.Listed(settings2, "expense").join("\n");
       this.m_lists.income.value = Categories.Listed(settings2, "income").join("\n");
+      this.m_rules.value = Classifier.FormatRules(settings2.rules ?? []);
       SetText("settings-error", "");
       this.m_dialog.showModal();
     }
@@ -955,12 +1239,22 @@ input, select, textarea {
       return Categories.Clean(this.m_lists[type].value.split("\n"));
     }
     async Save() {
-      try {
-        await this.m_store.SaveSettings({
+      const expense = this.Names("expense");
+      const { rules, badLine } = Classifier.ParseRules(this.m_rules.value, expense);
+      if (null !== badLine) {
+        SetText("settings-error", `הכלל "${badLine}" לא תקין. כותבים מילה = קטגוריה, והקטגוריה צריכה להופיע ברשימת ההוצאות.`);
+      } else {
+        await this.Store({
           startDay: Number(this.m_startDay.value),
-          expense: this.Names("expense"),
-          income: this.Names("income")
+          expense,
+          income: this.Names("income"),
+          rules
         });
+      }
+    }
+    async Store(settings2) {
+      try {
+        await this.m_store.SaveSettings(settings2);
         this.m_onSaved();
         this.m_dialog.close();
       } catch (error) {
@@ -972,12 +1266,14 @@ input, select, textarea {
   // src/store.ts
   var MEMORY_ID = "memory";
   var SETTINGS_ID = "settings";
+  var RECURRING_ID = "recurring";
   var Store = class {
     m_collection = null;
     m_isReady = false;
     m_entries = [];
     m_memory = {};
     m_settings = {};
+    m_recurring = [];
     m_listeners = [];
     get isReady() {
       return this.m_isReady;
@@ -991,6 +1287,9 @@ input, select, textarea {
     get settings() {
       return this.m_settings;
     }
+    get recurring() {
+      return this.m_recurring;
+    }
     // onError runs when the data can no longer be followed.
     Connect(collection, onError) {
       this.m_collection = collection;
@@ -999,9 +1298,12 @@ input, select, textarea {
           snapshot.docs.map((entry) => [entry.id, entry.data()])
         );
         const memory = documents.get(MEMORY_ID);
+        const recurring2 = documents.get(RECURRING_ID);
         this.m_memory = memory?.map ?? {};
         this.m_settings = documents.get(SETTINGS_ID) ?? {};
+        this.m_recurring = recurring2?.list ?? [];
         documents.delete(MEMORY_ID);
+        documents.delete(RECURRING_ID);
         documents.delete(SETTINGS_ID);
         this.m_entries = [...documents.values()];
         this.m_isReady ||= !snapshot.metadata.fromCache;
@@ -1018,7 +1320,11 @@ input, select, textarea {
       await this.Write(entry.id, entry);
     }
     async Remove(entry) {
-      await this.Write(entry.id, 0 < entry.sources.length ? { ...entry, deleted: true } : null);
+      const isGenerated = 0 < entry.sources.length || void 0 !== entry.recurring;
+      await this.Write(entry.id, isGenerated ? { ...entry, deleted: true } : null);
+    }
+    async SaveRecurring(expenses) {
+      await this.Write(RECURRING_ID, { list: expenses });
     }
     async SaveSettings(settings2) {
       await this.Write(SETTINGS_ID, settings2);
@@ -1035,6 +1341,102 @@ input, select, textarea {
       await (null === data ? target.delete() : target.set(data));
     }
   };
+
+  // src/recurring.ts
+  var MAX_DAYS_FROM_MAIL = 1;
+  function DateIn(month, expense) {
+    const wanted = `${month}-${expense.from.slice(8)}`;
+    const last = Dates.PeriodRange(month).to;
+    return wanted > last ? last : wanted;
+  }
+  function DueDates(expense, today) {
+    const end = void 0 !== expense.until && today > expense.until ? expense.until : today;
+    const dates = [];
+    let month = expense.from.slice(0, 7);
+    while (end >= DateIn(month, expense)) {
+      dates.push(DateIn(month, expense));
+      month = Dates.AddMonths(month, 1);
+    }
+    return dates;
+  }
+  function KeyOf(expense, date) {
+    return `${expense.id}/${date.slice(0, 7)}`;
+  }
+  function IsLeftover(entries, entry) {
+    const mailId = entry.sources[0]?.mailId;
+    return "review" === entry.type && entries.some((other) => entry.id !== other.id && other.sources.some((source) => mailId === source.mailId));
+  }
+  function FindCharge(entries, expense, date) {
+    const distance = (entry) => Math.abs(Dates.DaysBetween(entry.date, date));
+    return "credit" !== expense.method ? void 0 : entries.filter((entry) => "income" !== entry.type).filter((entry) => ("review" === entry.type || "credit" === entry.method) && !entry.deleted && void 0 === entry.recurring && 0 < entry.sources.length && expense.amount === entry.amount && MAX_DAYS_FROM_MAIL >= distance(entry) && !IsLeftover(entries, entry)).sort((a, b) => distance(a) - distance(b))[0];
+  }
+  function MakeEntry(expense, date) {
+    const { id, merchant, amount, category, method } = expense;
+    return {
+      id: `recurring-${id}-${date.slice(0, 7)}`,
+      type: "expense",
+      merchant,
+      amount,
+      category,
+      method,
+      date,
+      installments: 1,
+      sources: [],
+      deleted: false,
+      edited: false,
+      recurring: KeyOf(expense, date)
+    };
+  }
+  function MarkCharge(charge, expense, date) {
+    const { merchant, category } = expense;
+    const recurring2 = KeyOf(expense, date);
+    let marked;
+    if ("review" === charge.type) {
+      marked = {
+        ...MakeEntry(expense, date),
+        id: charge.id,
+        date: charge.date,
+        sources: charge.sources
+      };
+    } else if (charge.edited) {
+      marked = { ...charge, recurring: recurring2 };
+    } else {
+      marked = {
+        ...charge,
+        recurring: recurring2,
+        merchant,
+        category,
+        mailMerchant: charge.mailMerchant ?? charge.merchant
+      };
+    }
+    return marked;
+  }
+  function Due(entries, expenses, today) {
+    const done = new Set(entries.map((entry) => entry.recurring));
+    const changed = [];
+    for (const expense of expenses) {
+      for (const date of DueDates(expense, today).filter((due) => !done.has(KeyOf(expense, due)))) {
+        const taken = new Set(changed.map((entry) => entry.id));
+        const charge = FindCharge(
+          entries.filter((entry) => !taken.has(entry.id)),
+          expense,
+          date
+        );
+        changed.push(void 0 === charge ? MakeEntry(expense, date) : MarkCharge(charge, expense, date));
+      }
+    }
+    return changed;
+  }
+  function Next(expense, today) {
+    const month = today.slice(0, 7);
+    const next = [
+      expense.from,
+      DateIn(month, expense),
+      DateIn(Dates.AddMonths(month, 1), expense)
+    ].filter((date) => date > today && date >= expense.from).sort()[0];
+    return void 0 !== expense.until && next > expense.until ? null : next;
+  }
+  var Recurring = { Due, Next };
 
   // src/sync.ts
   var MS_PER_DAY2 = 24 * 60 * 60 * 1e3;
@@ -1064,16 +1466,31 @@ input, select, textarea {
     async RunAuto() {
       if (this.m_canRunAuto) {
         await this.Run();
+      } else {
+        await this.RunLocal();
+      }
+    }
+    // Monthly expenses fall due also while mail waits for the user. The status
+    // keeps showing why the mail failed.
+    async RunLocal() {
+      if (this.m_store.isReady && !this.m_isRunning) {
+        this.m_isRunning = true;
+        try {
+          await this.SaveChanges([]);
+        } catch {
+        }
+        this.m_isRunning = false;
       }
     }
     async Import() {
       let status = { state: "unavailable" };
       try {
+        const local = await this.SaveChanges([]);
         const source = await this.m_findSource();
         if (null !== source) {
           status = {
             state: "done",
-            changed: await this.ImportFrom(source)
+            changed: local + await this.ImportFrom(source)
           };
         }
         this.m_canRunAuto = true;
@@ -1088,16 +1505,57 @@ input, select, textarea {
       const knownIds = new Set(this.m_store.entries.flatMap(
         (entry) => entry.sources.map(({ mailId }) => mailId)
       ));
-      const mails = await source.Load(knownIds, this.StartDate());
-      const changed = Importer.ImportMails(
-        this.m_store.entries,
-        mails,
-        this.ListedMemory()
+      return this.SaveChanges(
+        await source.Load(knownIds, this.StartDate())
       );
-      for (const entry of changed) {
-        await this.m_store.Save(entry);
+    }
+    async SaveChanges(mails) {
+      let choices = this.Choices();
+      let changes = this.FindChanges(mails);
+      let saved = 0;
+      while (0 < changes.length) {
+        const { entry, base } = changes[0];
+        if (base === this.Stored(entry.id) && choices === this.Choices()) {
+          await this.m_store.Save(entry);
+          saved += 1;
+          changes = changes.slice(1);
+        } else {
+          choices = this.Choices();
+          changes = this.FindChanges(mails);
+        }
       }
-      return changed.length;
+      return saved;
+    }
+    // What the monthly expenses, the mails and the category rules change now,
+    // each with the stored entry it was based on.
+    FindChanges(mails) {
+      const { settings: settings2, recurring: recurring2 } = this.m_store;
+      const all = new Map(this.m_store.entries.map((entry) => [entry.id, entry]));
+      const changed = /* @__PURE__ */ new Map();
+      const add = (entries) => entries.forEach((entry) => {
+        all.set(entry.id, entry);
+        changed.set(entry.id, entry);
+      });
+      const memory = this.ListedMemory();
+      const listed = Categories.Listed(settings2, "expense");
+      const rules = (settings2.rules ?? []).filter(({ category }) => listed.includes(category));
+      add(Recurring.Due(
+        [...all.values()],
+        recurring2,
+        Dates.Local(Date.now())
+      ));
+      add(Importer.ImportMails([...all.values()], mails, memory));
+      add(Classifier.Classify([...all.values()], memory, rules));
+      return [...changed.values()].map((entry) => ({ entry, base: this.Stored(entry.id) }));
+    }
+    // As text, because the store may rebuild these objects unchanged.
+    Choices() {
+      const { memory, settings: settings2, recurring: recurring2 } = this.m_store;
+      return JSON.stringify([memory, settings2, recurring2]);
+    }
+    // The store keeps the same object for as long as an entry is unchanged.
+    Stored(id) {
+      return this.m_store.entries.find((entry) => id === entry.id);
     }
     // Reads a little further back than the newest imported mail.
     StartDate() {
@@ -1170,12 +1628,18 @@ input, select, textarea {
 
   // src/view.ts
   var MONTHS_IN_TREND = 6;
-  var METHOD_NAMES = { cash: "מזומן", bit: "ביט", credit: "אשראי" };
+  var METHOD_NAMES = {
+    cash: "מזומן",
+    bit: "ביט",
+    credit: "אשראי",
+    transfer: "העברה בנקאית"
+  };
   var SYNC_ERRORS = {
     needs_reauth: "החיבור ל-Gmail פג. חבר אותו מחדש בהגדרות claude.ai.",
     server_not_connected: "Gmail לא מחובר. חבר אותו בהגדרות claude.ai.",
     approval_required: "צריך לאשר גישה ל-Gmail. לחץ על רענון ואשר.",
     consent_required: "צריך לאשר גישה ל-Gmail. לחץ על רענון ואשר.",
+    timeout: "Gmail לא ענה בזמן. הבדיקה הבאה תנסה שוב.",
     not_in_manifest: "הגישה ל-Gmail לא אושרה לאפליקציה הזאת."
   };
   var shekels = new Intl.NumberFormat(
@@ -1223,13 +1687,15 @@ input, select, textarea {
   var View = class {
     m_store;
     m_onOpen;
+    m_onOpenRecurring;
     m_tab = "summary";
     // The month shown; null follows today.
     m_month = null;
-    // onOpen runs when the user taps an entry.
-    constructor(store2, onOpen) {
+    // The callbacks run when the user taps an entry or a monthly expense.
+    constructor(store2, onOpen, onOpenRecurring) {
       this.m_store = store2;
       this.m_onOpen = onOpen;
+      this.m_onOpenRecurring = onOpenRecurring;
       OnClick("prev", () => this.StepMonth(-1));
       OnClick("next", () => this.StepMonth(1));
       for (const button of this.TabButtons()) {
@@ -1261,7 +1727,7 @@ input, select, textarea {
       Find("sync", HTMLButtonElement).disabled = "running" === status.state;
       switch (status.state) {
         case "done":
-          SetText("sync-status", 0 < status.changed ? `${time}: עודכנו ${status.changed} עסקאות מהמייל.` : `נבדק ב-${time}. אין חדש.`);
+          SetText("sync-status", 0 < status.changed ? `${time}: עודכנו ${status.changed} עסקאות.` : `נבדק ב-${time}. אין חדש.`);
           break;
         case "unavailable":
           SetText("sync-status", "הקליטה מ-Gmail לא זמינה כאן.");
@@ -1296,6 +1762,7 @@ input, select, textarea {
       this.RenderCategories(summary);
       this.RenderTrend();
       this.RenderList(summary);
+      this.RenderRecurring();
       this.RenderReviews();
     }
     RenderBalance(summary) {
@@ -1372,6 +1839,7 @@ input, select, textarea {
         const details = [
           entry.category,
           "expense" === entry.type ? METHOD_NAMES[entry.method] : "",
+          void 0 === entry.recurring ? "" : "קבועה",
           1 < parts ? `תשלום ${part} מתוך ${parts}` : ""
         ];
         if (lastDay !== day) {
@@ -1379,10 +1847,10 @@ input, select, textarea {
           lastDay = day;
         }
         rows.push(this.Row(
-          entry,
           entry.merchant,
           details.filter(Boolean).join(" · "),
-          Money2(amount)
+          Money2(amount),
+          () => this.m_onOpen(entry)
         ));
       }
       const empty = "income" === this.m_tab ? "עוד לא נרשמו הכנסות בתקופה הזאת." : "עוד לא נרשמו הוצאות בתקופה הזאת.";
@@ -1390,17 +1858,32 @@ input, select, textarea {
         ...0 < rows.length ? rows : [Create("li", empty, "empty")]
       );
     }
+    RenderRecurring() {
+      const today = Dates.Local(Date.now());
+      const rows = this.m_store.recurring.map((expense) => {
+        const next = Recurring.Next(expense, today);
+        const detail = null === next ? "הסתיימה" : `החיוב הבא: ${dayAndMonth(next)}`;
+        return this.Row(
+          expense.merchant,
+          detail,
+          Money2(expense.amount),
+          () => this.m_onOpenRecurring(expense)
+        );
+      });
+      SetHidden("view-recurring", "expense" !== this.m_tab);
+      Find("recurring-list", HTMLElement).replaceChildren(...rows);
+    }
     RenderReviews() {
       const rows = this.m_store.entries.filter((entry) => "review" === entry.type).filter((entry) => !entry.deleted).map((entry) => this.Row(
-        entry,
         entry.text,
         entry.date.split("-").reverse().join("/"),
-        void 0 === entry.amount ? "" : Money2(entry.amount)
+        void 0 === entry.amount ? "" : Money2(entry.amount),
+        () => this.m_onOpen(entry)
       ));
       SetHidden("review", 0 === rows.length);
       Find("review-list", HTMLElement).replaceChildren(...rows);
     }
-    Row(entry, title, detail, amount) {
+    Row(title, detail, amount, onOpen) {
       const item = Create("li");
       const button = Create("button", "", "row");
       const badge = Create("i", [...title.trim()][0] ?? "", "badge");
@@ -1409,7 +1892,7 @@ input, select, textarea {
       badge.setAttribute("aria-hidden", "true");
       label.append(Create("span", title), Create("small", detail));
       button.append(badge, label, Create("bdi", amount));
-      button.addEventListener("click", () => this.m_onOpen(entry));
+      button.addEventListener("click", onOpen);
       item.append(button);
       return item;
     }
@@ -1439,9 +1922,17 @@ input, select, textarea {
   var LOAD_TIMEOUT_MS = 1e4;
   var AUTO_SYNC_MS = 6e4;
   var store = new Store();
-  var view = new View(store, (entry) => editor.Open(entry));
+  var view = new View(
+    store,
+    (entry) => editor.Open(entry),
+    (expense) => recurring.Open(expense)
+  );
   var editor = new Editor(store, (message) => view.ShowProblem(message));
-  var settings = new SettingsForm(store, () => view.ShowMonth(null));
+  var settings = new SettingsForm(store, () => {
+    view.ShowMonth(null);
+    void sync.Run();
+  });
+  var recurring = new RecurringForm(store, () => void sync.Run());
   var sync = new Sync(
     store,
     FindMailSource,
@@ -1454,6 +1945,7 @@ input, select, textarea {
   function EnableEditing(isEnabled) {
     Find("add", HTMLButtonElement).disabled = !isEnabled;
     Find("open-settings", HTMLButtonElement).disabled = !isEnabled;
+    Find("add-recurring", HTMLButtonElement).disabled = !isEnabled;
   }
   function FollowStore(collection) {
     const timer = setTimeout(() => view.ShowProblem(
@@ -1498,6 +1990,7 @@ input, select, textarea {
     null,
     "income" === view.tab ? "income" : "expense"
   ));
+  OnClick("add-recurring", () => recurring.Open(null));
   OnClick("open-settings", () => settings.Open());
   OnClick("sync", () => void sync.Run());
   document.addEventListener("visibilitychange", AutoSync);

@@ -10,7 +10,7 @@ export type DateText = string;
 export type MonthText = string;
 
 export type MailKind = "sms" | "applepay";
-export type Method = "credit" | "cash" | "bit";
+export type Method = "credit" | "cash" | "bit" | "transfer";
 
 export interface Mail
 {
@@ -34,9 +34,14 @@ interface EntryBase
     // Free text; a description when entered by hand.
     merchant: string;
     category: string;
+    // The merchant as the mail named it, once merchant says something else.
+    mailMerchant?: string;
+    // Which month of which monthly expense this is.
+    recurring?: string;
     // The mails this entry came from. Empty when entered by hand.
     sources: Source[];
-    // Entries from mail are marked, not erased, so they are not re-imported.
+    // Entries from mail and from monthly expenses are marked, not erased, so
+    // they are not created again.
     deleted: boolean;
     // True once the user changed it.
     edited: boolean;
@@ -71,10 +76,31 @@ export type MoneyType = "expense" | "income";
 // Category by merchant key.
 export type CategoryMemory = Readonly<Record<string, string>>;
 
+// An expense that repeats every month on the day of its first charge.
+export interface RecurringExpense
+{
+    id: string;
+    merchant: string;
+    amount: Agorot;
+    category: string;
+    method: Method;
+    from: DateText;
+    // The last day a charge may fall on. Missing: no end.
+    until?: DateText;
+}
+
+// A merchant whose name contains the word gets the category.
+export interface CategoryRule
+{
+    word: string;
+    category: string;
+}
+
 export interface Settings
 {
     // The day a budget month starts on, 1 to 28. Default: 1.
     startDay?: number;
     expense?: string[];
     income?: string[];
+    rules?: CategoryRule[];
 }

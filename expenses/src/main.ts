@@ -5,6 +5,7 @@ import type { Collection } from "../include/platform.ts";
 import { Find, OnClick } from "./dom.ts";
 import { Editor } from "./editor.ts";
 import { Gmail } from "./gmail.ts";
+import { RecurringForm } from "./recurring_form.ts";
 import { SettingsForm } from "./settings.ts";
 import { Store } from "./store.ts";
 import { Sync } from "./sync.ts";
@@ -14,9 +15,15 @@ const LOAD_TIMEOUT_MS = 10000;
 const AUTO_SYNC_MS = 60000;
 
 const store = new Store();
-const view = new View(store, (entry) => editor.Open(entry));
+const view = new View(store, (entry) => editor.Open(entry),
+    (expense) => recurring.Open(expense));
 const editor = new Editor(store, (message) => view.ShowProblem(message));
-const settings = new SettingsForm(store, () => view.ShowMonth(null));
+const settings = new SettingsForm(store, () =>
+{
+    view.ShowMonth(null);
+    void sync.Run();
+});
+const recurring = new RecurringForm(store, () => void sync.Run());
 const sync = new Sync(store, FindMailSource,
     (status) => view.ShowSync(status));
 
@@ -31,6 +38,7 @@ function EnableEditing(isEnabled: boolean): void
 {
     Find("add", HTMLButtonElement).disabled = !isEnabled;
     Find("open-settings", HTMLButtonElement).disabled = !isEnabled;
+    Find("add-recurring", HTMLButtonElement).disabled = !isEnabled;
 }
 
 // Lets the user edit only while the store follows the server.
@@ -91,6 +99,7 @@ function AutoSync(): void
 
 OnClick("add", () => editor.Open(null,
     "income" === view.tab ? "income" : "expense"));
+OnClick("add-recurring", () => recurring.Open(null));
 OnClick("open-settings", () => settings.Open());
 OnClick("sync", () => void sync.Run());
 document.addEventListener("visibilitychange", AutoSync);

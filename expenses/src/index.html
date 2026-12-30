@@ -58,6 +58,14 @@
         <ul id="list"></ul>
     </section>
 
+    <section id="view-recurring" hidden>
+        <h2>הוצאות קבועות</h2>
+        <p class="muted">נרשמות לבד כל חודש ביום החיוב.</p>
+        <ul id="recurring-list"></ul>
+        <button id="add-recurring" type="button" disabled>הוסף הוצאה
+            קבועה</button>
+    </section>
+
     <section id="review" hidden>
         <h2>הודעות לבדיקה</h2>
         <p class="muted">ההודעות האלה לא נכללות בסכומים עד שתשלים אותן. לחץ על הודעה
@@ -94,6 +102,7 @@
                 <select id="method">
                     <option value="cash">מזומן</option>
                     <option value="bit">ביט</option>
+                    <option value="transfer">העברה בנקאית</option>
                     <option value="credit">אשראי</option>
                 </select>
             </label>
@@ -107,6 +116,48 @@
             <button id="save" type="submit" class="primary">שמור</button>
             <button type="button" id="cancel">ביטול</button>
             <button type="button" id="delete">מחק</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="recurring" aria-labelledby="recurring-title">
+    <form id="recurring-form">
+        <h2 id="recurring-title"></h2>
+        <label>סכום בשקלים
+            <input id="recurring-amount" inputmode="decimal" required
+                autocomplete="off">
+        </label>
+        <label>תיאור
+            <input id="recurring-merchant" required autocomplete="off">
+        </label>
+        <div class="pair">
+            <label>קטגוריה <select id="recurring-category"></select></label>
+            <label>אמצעי תשלום
+                <select id="recurring-method">
+                    <option value="credit">אשראי</option>
+                    <option value="bit">ביט</option>
+                    <option value="transfer">העברה בנקאית</option>
+                    <option value="cash">מזומן</option>
+                </select>
+            </label>
+        </div>
+        <div class="pair">
+            <label>חיוב ראשון
+                <input id="recurring-from" type="date"
+                    max="9999-12-31" required>
+            </label>
+            <label>עד (לא חובה)
+                <input id="recurring-until" type="date"
+                    max="9999-12-31">
+            </label>
+        </div>
+        <p class="muted">שינוי או הפסקה חלים רק על חודשים שעוד לא נרשמו.</p>
+        <p id="recurring-error" class="muted" role="alert"></p>
+        <div class="actions">
+            <button id="recurring-save" type="submit"
+                class="primary">שמור</button>
+            <button type="button" id="recurring-cancel">ביטול</button>
+            <button type="button" id="recurring-stop">הפסק</button>
         </div>
     </form>
 </dialog>
@@ -125,6 +176,13 @@
         </label>
         <label>הכנסות
             <textarea id="income-categories" rows="4"></textarea>
+        </label>
+        <p class="muted">כללים לחיובי אשראי: מילה משם העסק, סימן = וקטגוריה,
+            כלל בכל שורה. הם חלים גם על חיובים קיימים שנשארו ב"אחר" ולא
+            ערכת. מה שסיווגת בעצמך קודם לכללים.</p>
+        <label>כללי סיווג
+            <textarea id="rules" rows="6" dir="auto"
+                placeholder="bar, cafe = מסעדות"></textarea>
         </label>
         <p id="settings-error" class="muted" role="alert"></p>
         <div class="actions">

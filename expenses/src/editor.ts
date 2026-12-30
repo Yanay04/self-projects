@@ -5,8 +5,10 @@ import type {
     Agorot, Entry, Expense, Income, Method, MoneyType
 } from "../include/types.ts";
 import { Categories } from "./categories.ts";
+import { Classifier } from "./classifier.ts";
 import { Dates } from "./dates.ts";
 import { Find, OnClick, SaveError, SetHidden, SetText } from "./dom.ts";
+import { NewId } from "./ids.ts";
 import { Importer } from "./importer.ts";
 import { Money } from "./money.ts";
 
@@ -14,9 +16,14 @@ const MAX_INSTALLMENTS = 60;
 const DELETE = "מחק";
 const CONFIRM_DELETE = "לחץ שוב למחיקה";
 
-function NewId(): string
+// The name in the mail, kept so that the next charge is still recognized.
+function MailMerchant(old: Entry | null): { mailMerchant?: string }
 {
-    return `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const isFromMail = null !== old && "review" !== old.type &&
+        0 < old.sources.length && !old.edited && undefined === old.recurring;
+    const name = old?.mailMerchant ?? (isFromMail ? old.merchant : undefined);
+
+    return undefined === name ? {} : { mailMerchant: name };
 }
 
 export class Editor
@@ -123,11 +130,14 @@ export class Editor
     {
         const old = this.Current();
         const base = {
-            id: old?.id ?? NewId(),
+            id: old?.id ?? `manual-${NewId()}`,
             amount,
             merchant: this.m_merchant.value.trim(),
             date: this.m_date.value,
             category: this.m_category.value,
+            ...MailMerchant(old),
+            ...(undefined === old?.recurring
+                ? {} : { recurring: old.recurring }),
             sources: old?.sources ?? [],
             deleted: false,
             edited: true
@@ -188,7 +198,7 @@ export class Editor
             try
             {
                 await this.m_store.Remember(
-                    Importer.MerchantKey(entry.merchant), entry.category);
+                    Classifier.MemoryKey(entry), entry.category);
             }
             catch
             {

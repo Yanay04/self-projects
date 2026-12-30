@@ -29,43 +29,80 @@ interface SearchPage
 
 const SERVER = "Gmail";
 const PAGE_SIZE = 50;
-const SUBJECT = /^\s*\[exp\]/i;
+const MAX_PARALLEL_READS = 5;
 
-// Bank texts are private: do not leave copies in the call cache.
-const OPTIONS = { cache: false };
+// Long enough to answer a permission question on the first call.
+const CALL_TIMEOUT_MS = 60000;
+const SUBJECT = /^\s*\[exp\]/i;
 
 function IsNew(message: Message, knownIds: ReadonlySet<string>): boolean
 {
     return SUBJECT.test(message.subject ?? "") && !knownIds.has(message.id);
 }
 
+// Runs action on every item, at most limit at a time. The results keep the
+// order of the items. After a failure no other item is started.
+async function MapParallel<T, R>(items: readonly T[], limit: number,
+    action: (item: T) => Promise<R>): Promise<R[]>
+{
+    const results: R[] = [];
+    let next = 0;
+
+    async function Work(): Promise<void>
+    {
+        while (items.length > next)
+        {
+            // No await between reading next and advancing it, so two workers
+            // never take the same item.
+            const index = next;
+
+            next += 1;
+
+            try
+            {
+                results[index] = await action(items[index]!);
+            }
+            catch (error)
+            {
+                next = items.length;
+                throw error;
+            }
+        }
+    }
+
+    await Promise.all(Array.from({ length: limit }, Work));
+
+    return results;
+}
+
 export class Gmail implements IMailSource
 {
     private readonly m_connectors: Connectors;
+    private readonly m_timeoutMs: number;
 
-    constructor(connectors: Connectors)
+    // timeoutMs limits each call, not the whole load.
+    constructor(connectors: Connectors, timeoutMs = CALL_TIMEOUT_MS)
     {
         this.m_connectors = connectors;
+        this.m_timeoutMs = timeoutMs;
     }
 
     async Load(knownIds: ReadonlySet<string>, since: DateText): Promise<Mail[]>
     {
-        const messages: Message[] = [];
-
-        for (const thread of await this.FindThreads(since))
+        const threads = await this.FindThreads(since);
+        const unread = threads.filter((thread) =>
         {
             const listed = thread.messages ?? [];
 
             // A search result lists only some of a long thread's messages.
-            if (listed.length !== thread.messageCount ||
-                listed.some((message) => IsNew(message, knownIds)))
-            {
-                messages.push(...await this.ReadThread(thread.id));
-            }
-        }
+            return listed.length !== thread.messageCount ||
+                listed.some((message) => IsNew(message, knownIds));
+        });
+        const read = await MapParallel(unread, MAX_PARALLEL_READS,
+            (thread) => this.ReadThread(thread.id));
 
         // Only mail that this account really sent is trusted.
-        return messages
+        return read.flat()
             .filter((message) => IsNew(message, knownIds) &&
                 (message.labelIds ?? []).includes("SENT"))
             .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
@@ -108,9 +145,21 @@ export class Gmail implements IMailSource
 
     private async Call<T>(tool: string, input: object): Promise<T | undefined>
     {
-        const { payload } = await this.m_connectors.callTool(SERVER, tool,
-            input, OPTIONS);
+        const signal = AbortSignal.timeout(this.m_timeoutMs);
 
-        return payload as T | undefined;
+        try
+        {
+            // Bank texts are private: do not leave copies in the call cache.
+            const { payload } = await this.m_connectors.callTool(SERVER,
+                tool, input, { cache: false, signal });
+
+            return payload as T | undefined;
+        }
+        catch (error)
+        {
+            // Reading again is safe, so the next automatic run may retry.
+            throw signal.aborted
+                ? { code: "timeout", retryable: true } : error;
+        }
     }
 }

@@ -184,11 +184,11 @@ input, select, textarea {
     background: var(--soft); border: 1px solid var(--line);
     border-radius: 12px; color: var(--ink);
 }
-#amount { font-size: 1.7rem; font-weight: 700; min-height: 60px; }
+#amount, #recurring-amount { font-size: 1.7rem; font-weight: 700; min-height: 60px; }
 .actions { display: flex; gap: 8px; }
 .actions .primary { flex: 1; }
 #original {
     background: var(--soft); border-radius: 12px; padding: 10px 12px;
     white-space: pre-line;
 }
-#form-error:empty, #settings-error:empty { display: none; }
+#form-error:empty, #settings-error:empty, #recurring-error:empty { display: none; }

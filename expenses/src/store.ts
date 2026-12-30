@@ -1,12 +1,15 @@
 // Keeps the user's private collection in memory. Each entry is one document;
-// "memory" and "settings" are two more documents beside them.
+// "memory", "settings" and "recurring" are more documents beside them.
 
 import type { IStore } from "../include/i_store.ts";
 import type { Collection, PlatformError } from "../include/platform.ts";
-import type { CategoryMemory, Entry, Settings } from "../include/types.ts";
+import type {
+    CategoryMemory, Entry, RecurringExpense, Settings
+} from "../include/types.ts";
 
 const MEMORY_ID = "memory";
 const SETTINGS_ID = "settings";
+const RECURRING_ID = "recurring";
 
 export class Store implements IStore
 {
@@ -15,6 +18,7 @@ export class Store implements IStore
     private m_entries: Entry[] = [];
     private m_memory: CategoryMemory = {};
     private m_settings: Settings = {};
+    private m_recurring: RecurringExpense[] = [];
     private readonly m_listeners: (() => void)[] = [];
 
     get isReady(): boolean
@@ -37,6 +41,11 @@ export class Store implements IStore
         return this.m_settings;
     }
 
+    get recurring(): RecurringExpense[]
+    {
+        return this.m_recurring;
+    }
+
     // onError runs when the data can no longer be followed.
     Connect(collection: Collection,
         onError: (error: PlatformError) => void): void
@@ -48,10 +57,14 @@ export class Store implements IStore
                 snapshot.docs.map((entry) => [entry.id, entry.data()]));
             const memory = documents.get(MEMORY_ID) as
                 { map?: CategoryMemory } | undefined;
+            const recurring = documents.get(RECURRING_ID) as
+                { list?: RecurringExpense[] } | undefined;
 
             this.m_memory = memory?.map ?? {};
             this.m_settings = (documents.get(SETTINGS_ID) ?? {}) as Settings;
+            this.m_recurring = recurring?.list ?? [];
             documents.delete(MEMORY_ID);
+            documents.delete(RECURRING_ID);
             documents.delete(SETTINGS_ID);
             this.m_entries = [...documents.values()] as Entry[];
 
@@ -77,8 +90,16 @@ export class Store implements IStore
 
     async Remove(entry: Entry): Promise<void>
     {
-        await this.Write(entry.id, 0 < entry.sources.length
+        const isGenerated = 0 < entry.sources.length ||
+            undefined !== entry.recurring;
+
+        await this.Write(entry.id, isGenerated
             ? { ...entry, deleted: true } : null);
+    }
+
+    async SaveRecurring(expenses: RecurringExpense[]): Promise<void>
+    {
+        await this.Write(RECURRING_ID, { list: expenses });
     }
 
     async SaveSettings(settings: Settings): Promise<void>
