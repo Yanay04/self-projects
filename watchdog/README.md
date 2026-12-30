@@ -51,5 +51,5 @@ make clean
 | Path | Content |
 |---|---|
 | `include/`, `src/` | Watchdog API, client, watchdog process, logger |
-| `ds/` | Scheduler and the data structures it uses |
+| `../ds/` | Scheduler and data structures it builds against |
 | `test/` | Black-box tests |

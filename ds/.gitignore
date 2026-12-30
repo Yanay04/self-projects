@@ -1,0 +1,4 @@
+# build outputs
+**/bin/**
+!**/bin/**/
+!**/bin/**/dummy.md

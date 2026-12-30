@@ -1,0 +1,7 @@
+-xc
+-std=gnu11
+-Wall
+-Wextra
+-pthread
+-I../ds/include
+-Itcp_udp/include
